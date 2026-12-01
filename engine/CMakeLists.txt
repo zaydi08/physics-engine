@@ -1,0 +1,7 @@
+add_library(phys
+    src/world.cpp)
+add_library(phys::phys ALIAS phys)
+
+target_include_directories(phys PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_features(phys PUBLIC cxx_std_23)
+phys_set_warnings(phys)

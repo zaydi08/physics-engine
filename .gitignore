@@ -1,0 +1,16 @@
+# Build output
+build/
+cmake-build-*/
+compile_commands.json
+
+# Editors / tools
+.cache/
+.idea/
+.vscode/
+*.swp
+
+# macOS
+.DS_Store
+
+# Profiling captures
+*.tracy

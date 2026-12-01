@@ -1,0 +1,8 @@
+add_executable(phys_tests
+    test_vec3.cpp
+    test_world.cpp)
+target_link_libraries(phys_tests PRIVATE phys::phys Catch2::Catch2WithMain)
+phys_set_warnings(phys_tests)
+
+include(Catch)
+catch_discover_tests(phys_tests)
