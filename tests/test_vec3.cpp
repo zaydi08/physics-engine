@@ -22,8 +22,7 @@ TEMPLATE_TEST_CASE("Vec3 arithmetic", "[math]", float, double) {
     CHECK(a - a == V{});
 }
 
-TEMPLATE_TEST_CASE("Vec3 cross product is perpendicular to both inputs", "[math]", float,
-                   double) {
+TEMPLATE_TEST_CASE("Vec3 cross product is perpendicular to both inputs", "[math]", float, double) {
     using V = Vec3T<TestType>;
     const V a{1, 2, 3};
     const V b{-2, TestType(0.5), 4};

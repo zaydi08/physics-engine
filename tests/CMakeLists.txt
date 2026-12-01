@@ -1,4 +1,5 @@
 add_executable(phys_tests
+    test_quat.cpp
     test_vec3.cpp
     test_world.cpp)
 target_link_libraries(phys_tests PRIVATE phys::phys Catch2::Catch2WithMain)

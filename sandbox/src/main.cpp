@@ -9,8 +9,9 @@
 
 namespace {
 
-constexpr phys::Real kFixedDt = phys::Real(1) / 120;  // physics runs at 120 Hz regardless of frame rate
-constexpr int kMaxStepsPerFrame = 8;       // guard against the "spiral of death"
+constexpr phys::Real kFixedDt =
+    phys::Real(1) / 120;              // physics runs at 120 Hz regardless of frame rate
+constexpr int kMaxStepsPerFrame = 8;  // guard against the "spiral of death"
 
 // raylib always draws with float, so convert explicitly (a no-op when Real is float).
 Vector3 to_raylib(const phys::Vec3& v) {
