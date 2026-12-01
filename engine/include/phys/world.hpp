@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "phys/body.hpp"
+#include "phys/config.hpp"
 #include "phys/math/vec3.hpp"
 
 namespace phys {
@@ -11,8 +12,8 @@ namespace phys {
 class World {
 public:
     struct Settings {
-        Vec3 gravity{0.0f, -9.81f, 0.0f};
-        float ground_height{0.0f};
+        Vec3 gravity{Real(0), Real(-9.81), Real(0)};
+        Real ground_height{Real(0)};
     };
 
     World() = default;
@@ -22,7 +23,7 @@ public:
     void clear() noexcept { bodies_.clear(); }
 
     /// Advances the simulation by `dt` seconds. Call with a fixed timestep.
-    void step(float dt);
+    void step(Real dt);
 
     [[nodiscard]] std::span<const Body> bodies() const noexcept { return bodies_; }
     [[nodiscard]] Body& body(BodyId id) { return bodies_.at(id); }

@@ -51,6 +51,16 @@
         "PHYS_BUILD_BENCHMARKS": "OFF",
         "PHYS_WARNINGS_AS_ERRORS": "ON"
       }
+    },
+    {
+      "name": "ci-double",
+      "displayName": "CI double precision (tests only)",
+      "inherits": "ci",
+      "cacheVariables": {
+        "PHYS_DOUBLE_PRECISION": "ON",
+        "PHYS_BUILD_SANDBOX": "OFF",
+        "PHYS_BUILD_BENCHMARKS": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -58,12 +68,14 @@
     { "name": "release", "configurePreset": "release" },
     { "name": "profile", "configurePreset": "profile" },
     { "name": "ci", "configurePreset": "ci" },
-    { "name": "ci-sanitize", "configurePreset": "ci-sanitize" }
+    { "name": "ci-sanitize", "configurePreset": "ci-sanitize" },
+    { "name": "ci-double", "configurePreset": "ci-double" }
   ],
   "testPresets": [
     { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
     { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
     { "name": "ci", "configurePreset": "ci", "output": { "outputOnFailure": true } },
-    { "name": "ci-sanitize", "configurePreset": "ci-sanitize", "output": { "outputOnFailure": true } }
+    { "name": "ci-sanitize", "configurePreset": "ci-sanitize", "output": { "outputOnFailure": true } },
+    { "name": "ci-double", "configurePreset": "ci-double", "output": { "outputOnFailure": true } }
   ]
 }

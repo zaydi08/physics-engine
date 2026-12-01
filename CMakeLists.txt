@@ -15,6 +15,7 @@ option(PHYS_BUILD_TESTS        "Build unit tests"             ON)
 option(PHYS_BUILD_BENCHMARKS   "Build benchmarks"             ON)
 option(PHYS_ENABLE_SANITIZERS  "Enable ASan + UBSan"          OFF)
 option(PHYS_WARNINGS_AS_ERRORS "Treat warnings as errors"     OFF)
+option(PHYS_DOUBLE_PRECISION   "Simulate with double instead of float" OFF)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 

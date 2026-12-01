@@ -8,10 +8,10 @@
 using Catch::Matchers::WithinAbs;
 
 namespace {
-constexpr float kDt = 1.0f / 120.0f;
+constexpr phys::Real kDt = phys::Real(1) / 120;
 
-void run(phys::World& world, float seconds) {
-    const auto steps = static_cast<int>(seconds / kDt + 0.5f);
+void run(phys::World& world, phys::Real seconds) {
+    const auto steps = static_cast<int>(seconds / kDt + phys::Real(0.5));
     for (int i = 0; i < steps; ++i) world.step(kDt);
 }
 }  // namespace
@@ -19,10 +19,10 @@ void run(phys::World& world, float seconds) {
 TEST_CASE("Free fall matches analytic solution", "[world]") {
     phys::World world;
     phys::Body ball;
-    ball.position = {0.0f, 100.0f, 0.0f};
+    ball.position = {0, 100, 0};
     const phys::BodyId id = world.add_body(ball);
 
-    run(world, 1.0f);
+    run(world, 1);
 
     // v = g*t exactly; y = y0 - g*t^2/2 within the integrator's O(dt) error.
     CHECK_THAT(world.body(id).velocity.y, WithinAbs(-9.81, 1e-3));
@@ -32,26 +32,26 @@ TEST_CASE("Free fall matches analytic solution", "[world]") {
 TEST_CASE("Ball comes to rest on the ground", "[world]") {
     phys::World world;
     phys::Body ball;
-    ball.position = {0.0f, 5.0f, 0.0f};
-    ball.radius = 0.5f;
+    ball.position = {0, 5, 0};
+    ball.radius = phys::Real(0.5);
     const phys::BodyId id = world.add_body(ball);
 
-    run(world, 10.0f);
+    run(world, 10);
 
     const phys::Body& b = world.body(id);
     CHECK(b.position.y >= b.radius);
-    CHECK(b.position.y < b.radius + 0.01f);
-    CHECK(std::abs(b.velocity.y) < 0.1f);
+    CHECK(b.position.y < b.radius + phys::Real(0.01));
+    CHECK(std::abs(b.velocity.y) < phys::Real(0.1));
 }
 
 TEST_CASE("Static bodies never move", "[world]") {
     phys::World world;
     phys::Body wall;
-    wall.position = {1.0f, 2.0f, 3.0f};
-    wall.inverse_mass = 0.0f;
+    wall.position = {1, 2, 3};
+    wall.inverse_mass = 0;
     const phys::BodyId id = world.add_body(wall);
 
-    run(world, 1.0f);
+    run(world, 1);
 
     CHECK(world.body(id).position == wall.position);
 }

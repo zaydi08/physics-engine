@@ -8,9 +8,9 @@ BodyId World::add_body(const Body& body) {
     return id;
 }
 
-void World::step(float dt) {
+void World::step(Real dt) {
     for (Body& b : bodies_) {
-        if (b.inverse_mass <= 0.0f) {
+        if (b.inverse_mass <= Real(0)) {
             continue;  // static body
         }
 
@@ -21,10 +21,10 @@ void World::step(float dt) {
 
         // Placeholder collision: an infinite ground plane. Replaced in milestones 3-4
         // by real narrow-phase collision detection and an impulse solver.
-        const float penetration = settings_.ground_height + b.radius - b.position.y;
-        if (penetration > 0.0f) {
+        const Real penetration = settings_.ground_height + b.radius - b.position.y;
+        if (penetration > Real(0)) {
             b.position.y += penetration;
-            if (b.velocity.y < 0.0f) {
+            if (b.velocity.y < Real(0)) {
                 b.velocity.y = -b.velocity.y * b.restitution;
             }
         }
