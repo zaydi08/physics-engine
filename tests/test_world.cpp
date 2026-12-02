@@ -29,19 +29,19 @@ TEST_CASE("Free fall matches analytic solution", "[world]") {
     CHECK_THAT(world.body(id).position.y, WithinAbs(100.0 - 0.5 * 9.81, 0.06));
 }
 
-TEST_CASE("Ball comes to rest on the ground", "[world]") {
+TEST_CASE("Ball comes to rest on a static floor", "[world]") {
     phys::World world;
-    phys::Body ball;
-    ball.position = {0, 5, 0};
-    ball.shape = phys::Sphere{phys::Real(0.5)};
-    const phys::BodyId id = world.add_body(ball);
+    // A big immovable box whose top face is at y = 0 (mass 0 makes it static).
+    world.add_body(
+        phys::make_body(phys::Box{{20, phys::Real(0.5), 20}}, 0, {0, phys::Real(-0.5), 0}));
+    const phys::Real radius = phys::Real(0.5);
+    const phys::BodyId id = world.add_body(phys::make_body(phys::Sphere{radius}, 1, {0, 5, 0}));
 
     run(world, 10);
 
+    // Resting on the floor: the solver allows a few millimetres of overlap (the "slop").
     const phys::Body& b = world.body(id);
-    const phys::Real radius = phys::Real(0.5);
-    CHECK(b.position.y >= radius);
-    CHECK(b.position.y < radius + phys::Real(0.01));
+    CHECK_THAT(b.position.y, WithinAbs(radius, 0.02));
     CHECK(std::abs(b.velocity.y) < phys::Real(0.1));
 }
 

@@ -1,19 +1,33 @@
+#include <cmath>
 #include <cstddef>
 
 #include <benchmark/benchmark.h>
 
 #include "phys/world.hpp"
 
-// Measures one World::step for N bodies. Run with the `release` preset;
-// debug/sanitizer numbers are meaningless.
-static void BM_WorldStep(benchmark::State& state) {
+// Measures one World::step for N boxes resting in a grid on a static floor: every box has
+// live floor contacts, so this exercises detection AND the solver. Run with the `release`
+// preset; debug/sanitizer numbers are meaningless.
+//
+// Detection currently tests every pair of bodies, O(n^2). These numbers are the "before"
+// baseline for the broad phase in Milestone 5: doubling N should roughly quadruple the time
+// now, and roughly double it afterwards.
+static void BM_WorldStep_RestingGrid(benchmark::State& state) {
     phys::World world;
+    world.add_body(
+        phys::make_body(phys::Box{{1000, phys::Real(0.5), 1000}}, 0, {0, phys::Real(-0.5), 0}));
+
     const auto count = static_cast<std::size_t>(state.range(0));
+    const auto side = static_cast<std::size_t>(std::ceil(std::sqrt(static_cast<double>(count))));
     for (std::size_t i = 0; i < count; ++i) {
-        phys::Body b = phys::make_body(phys::Box{}, 1);
-        b.position = {static_cast<phys::Real>(i % 100), 10, static_cast<phys::Real>(i / 100)};
-        world.add_body(b);
+        // 1.5 m apart, so boxes touch the floor but not each other.
+        const auto x = static_cast<phys::Real>(i % side) * phys::Real(1.5);
+        const auto z = static_cast<phys::Real>(i / side) * phys::Real(1.5);
+        world.add_body(phys::make_body(phys::Box{}, 1, {x, phys::Real(0.5), z}));
     }
+
+    // Let everything settle first so we time steady-state resting contact, not the drop.
+    for (int i = 0; i < 30; ++i) world.step(phys::Real(1) / 120);
 
     for ([[maybe_unused]] auto _ : state) {
         world.step(phys::Real(1) / 120);
@@ -21,4 +35,7 @@ static void BM_WorldStep(benchmark::State& state) {
     }
     state.SetItemsProcessed(state.iterations() * state.range(0));
 }
-BENCHMARK(BM_WorldStep)->RangeMultiplier(10)->Range(100, 100'000);
+BENCHMARK(BM_WorldStep_RestingGrid)
+    ->RangeMultiplier(2)
+    ->Range(64, 2048)
+    ->Unit(benchmark::kMicrosecond);

@@ -37,6 +37,7 @@ struct Body {
     Mat3 inverse_inertia{};       ///< Its inverse, cached because we need it every step.
     Real inverse_mass{Real(1)};   ///< 0 means static (infinite mass, never moves).
     Real restitution{Real(0.5)};  ///< Bounciness: 0 = no bounce, 1 = perfectly elastic.
+    Real friction{Real(0.5)};     ///< Coulomb friction coefficient: 0 = ice, ~1 = rubber.
 };
 
 /// WHY store INVERSE mass: the physics always divides by mass (a = F / m), and static

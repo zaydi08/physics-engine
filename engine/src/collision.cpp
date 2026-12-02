@@ -24,57 +24,98 @@ Axes box_axes(const Body& b) {
             Vec3{r.m[0][2], r.m[1][2], r.m[2][2]}};
 }
 
-/// The 8 corners of a box in world space.
-std::array<Vec3, 8> box_vertices(const Body& b) {
-    const Vec3& h = std::get<Box>(b.shape).half_extents;
-    const Axes ax = box_axes(b);
-    std::array<Vec3, 8> corners{};
-    std::size_t n = 0;
-    for (const Real sx : {Real(-1), Real(1)}) {
-        for (const Real sy : {Real(-1), Real(1)}) {
-            for (const Real sz : {Real(-1), Real(1)}) {
-                corners[n++] =
-                    b.position + ax[0] * (sx * h.x) + ax[1] * (sy * h.y) + ax[2] * (sz * h.z);
-            }
-        }
-    }
-    return corners;
-}
-
 constexpr Real kEps = Real(1e-4);
 
-/// When the best separating axis is a FACE of the "reference" box, the contact points are the
-/// corners of the other box that have sunk INSIDE the reference box.
+/// A small convex polygon with a fixed-size buffer (no heap allocation in the hot path).
+/// Clipping a 4-sided face against 4 planes can produce at most 8 points.
+struct Polygon {
+    std::array<Vec3, 8> points{};
+    std::size_t size{0};
+    void push(const Vec3& p) noexcept {
+        if (size < points.size()) points[size++] = p;
+    }
+};
+
+/// Sutherland-Hodgman clipping against ONE plane: keeps the part of the polygon where
+/// dot(normal, p) <= offset. Walk the edges; keep points on the inside, and where an edge
+/// crosses the plane, add the crossing point.
+Polygon clip(const Polygon& in, const Vec3& normal, Real offset) {
+    Polygon out;
+    for (std::size_t i = 0; i < in.size; ++i) {
+        const Vec3& a = in.points[i];
+        const Vec3& b = in.points[(i + 1) % in.size];
+        const Real da = dot(normal, a) - offset;  // <= 0 means inside
+        const Real db = dot(normal, b) - offset;
+        if (da <= 0) out.push(a);
+        if ((da <= 0) != (db <= 0)) {
+            out.push(a + (b - a) * (da / (da - db)));  // where the edge crosses the plane
+        }
+    }
+    return out;
+}
+
+/// When the best separating axis is a FACE of the "reference" box, find the contact patch by
+/// FACE CLIPPING:
+///   1. The "incident" face is the face of the other box that points most directly back at
+///      the reference face (the one doing the touching).
+///   2. Clip that face's outline against the 4 side planes of the reference face, which trims
+///      off whatever hangs over the edges.
+///   3. Every remaining point that lies below the reference face is a contact.
+/// Unlike "which corners are inside?", this still finds a full contact patch when two equal
+/// boxes are stacked and slightly shifted: their corners sit exactly on each other's edges,
+/// so a corner test drops them as soon as one box drifts a fraction of a millimetre.
 ///
 ///   ref_pos/ref_axes/ref_half  the reference box
 ///   face_axis                  which of its 3 axes the contact normal lies along (0, 1, 2)
 ///   outward                    unit normal of the face, pointing from the reference box
 ///                              toward the other box
-///   other                      the box whose corners we test
+///   other                      the incident box
 ///   penetration                overlap along that axis, for the fallback contact
 void add_face_contacts(Manifold& m, const Vec3& ref_pos, const Axes& ref_axes, const Vec3& ref_half,
                        std::size_t face_axis, const Vec3& outward, const Body& other,
                        Real penetration) {
     const Real face_half = component(ref_half, face_axis);
+    const Axes other_axes = box_axes(other);
+    const Vec3& other_half = std::get<Box>(other.shape).half_extents;
 
-    for (const Vec3& v : box_vertices(other)) {
-        const Vec3 d = v - ref_pos;
-
-        // How far this corner is below the face plane (positive = inside the reference box).
-        const Real depth = face_half - dot(d, outward);
-        if (depth < -kEps || depth > Real(2) * face_half + kEps) {
-            continue;
+    // 1. Incident face: the other box's axis most (anti-)parallel to the reference normal.
+    std::size_t k = 0;
+    Real best = -1;
+    for (std::size_t i = 0; i < 3; ++i) {
+        const Real d = std::abs(dot(other_axes[i], outward));
+        if (d > best) {
+            best = d;
+            k = i;
         }
+    }
+    // Pick the side of that axis that faces back toward the reference box.
+    const Real side = dot(other_axes[k], outward) > 0 ? Real(-1) : Real(1);
+    const Vec3 face_center = other.position + other_axes[k] * (side * component(other_half, k));
+    const std::size_t u = (k + 1) % 3;
+    const std::size_t v = (k + 2) % 3;
+    const Vec3 eu = other_axes[u] * component(other_half, u);
+    const Vec3 ev = other_axes[v] * component(other_half, v);
 
-        // The corner must also lie within the face's footprint on the other two axes.
-        bool inside = true;
-        for (std::size_t k = 0; k < 3; ++k) {
-            if (k != face_axis && std::abs(dot(d, ref_axes[k])) > component(ref_half, k) + kEps) {
-                inside = false;
-            }
-        }
-        if (inside) {
-            m.add(v, std::max(depth, Real(0)));
+    Polygon poly;  // the 4 corners of the incident face, in order around the edge
+    poly.push(face_center + eu + ev);
+    poly.push(face_center - eu + ev);
+    poly.push(face_center - eu - ev);
+    poly.push(face_center + eu - ev);
+
+    // 2. Clip against the 4 side planes of the reference face (two per remaining axis).
+    for (std::size_t i = 0; i < 3 && poly.size > 0; ++i) {
+        if (i == face_axis) continue;
+        const Real center = dot(ref_axes[i], ref_pos);
+        const Real reach = component(ref_half, i) + kEps;
+        poly = clip(poly, ref_axes[i], center + reach);    // keep the side below +edge
+        poly = clip(poly, -ref_axes[i], -center + reach);  // keep the side above -edge
+    }
+
+    // 3. Keep the points that have sunk below the reference face.
+    for (std::size_t i = 0; i < poly.size; ++i) {
+        const Real depth = face_half - dot(poly.points[i] - ref_pos, outward);
+        if (depth >= -kEps) {
+            m.add(poly.points[i], std::max(depth, Real(0)));
         }
     }
 
