@@ -5,9 +5,16 @@
 
 namespace phys {
 
-/// Advances ONLY the angular part of a body (spin and orientation) by `dt` seconds.
-/// World::step calls this once per body per step, right after the linear update.
-/// Implemented in src/dynamics.cpp. This is YOUR function #4: see the TODO there.
+/// Updates ONLY the spin: angular_velocity += angular acceleration * dt, where the
+/// acceleration comes from the body's torque and the gyroscopic term.
+void integrate_angular_velocity(Body& body, Real dt);
+
+/// Updates ONLY the orientation, turning the body by its current angular velocity for dt.
+void integrate_orientation(Body& body, Real dt);
+
+/// Both of the above, in order (spin first, then turn). Used when nothing needs to happen in
+/// between; World::step calls the two halves separately so the contact solver can adjust
+/// the spin in the middle.
 void integrate_angular(Body& body, Real dt);
 
 }  // namespace phys

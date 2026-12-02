@@ -1,42 +1,11 @@
 #include "phys/world.hpp"
 
-#include <algorithm>
-
 #include "phys/aabb.hpp"
 #include "phys/collision.hpp"
 #include "phys/dynamics.hpp"
+#include "phys/solver.hpp"
 
 namespace phys {
-
-namespace {
-
-/// How far below the body's position its LOWEST point reaches (a positive number).
-/// Placeholder for ground contact until real collision detection exists (Milestone 3):
-///   * a sphere reaches down by its radius
-///   * a box reaches down to its lowest corner, which depends on how it is rotated
-Real lowest_extent(const Body& b) {
-    return std::visit(Overloaded{
-                          [](const Sphere& s) { return s.radius; },
-                          [&b](const Box& box) {
-                              const Vec3& h = box.half_extents;
-                              Real lowest = 0;
-                              // Check all 8 corners: (+-hx, +-hy, +-hz), rotated into world space.
-                              for (const Real sx : {-h.x, h.x}) {
-                                  for (const Real sy : {-h.y, h.y}) {
-                                      for (const Real sz : {-h.z, h.z}) {
-                                          const Vec3 corner =
-                                              rotate(b.orientation, Vec3{sx, sy, sz});
-                                          lowest = std::max(lowest, -corner.y);
-                                      }
-                                  }
-                              }
-                              return lowest;
-                          },
-                      },
-                      b.shape);
-}
-
-}  // namespace
 
 BodyId World::add_body(const Body& body) {
     const auto id = static_cast<BodyId>(bodies_.size());
@@ -45,35 +14,33 @@ BodyId World::add_body(const Body& body) {
 }
 
 void World::step(Real dt) {
+    // --- 1. Forces change velocities (static bodies never move) ---
     for (Body& b : bodies_) {
         if (b.inverse_mass <= Real(0)) {
-            continue;  // static body
+            continue;
         }
-
-        // --- Linear motion ---
-        // Semi-implicit (symplectic) Euler: update velocity first, then position
-        // using the *new* velocity. Far more stable than explicit Euler.
         // a = gravity + F/m  (gravity is already an acceleration, so no mass needed).
         b.velocity += (settings_.gravity + b.force * b.inverse_mass) * dt;
-        b.position += b.velocity * dt;
+        integrate_angular_velocity(b, dt);
+    }
 
-        // --- Angular motion (your function #4) ---
-        integrate_angular(b, dt);
+    // --- 2. Find contacts at the current positions ---
+    detect_contacts();
+
+    // --- 3. Fix the velocities so contacts are respected ---
+    solve_contacts(bodies_, contacts_, dt, settings_.solver);
+
+    // --- 4. Move: semi-implicit Euler uses the NEW (solved) velocities ---
+    for (Body& b : bodies_) {
+        if (b.inverse_mass <= Real(0)) {
+            continue;
+        }
+        b.position += b.velocity * dt;
+        integrate_orientation(b, dt);
 
         // Forces and torques only last one step: clear them so callers re-apply each frame.
         b.force = {};
         b.torque = {};
-
-        // --- Placeholder ground collision (replaced in milestones 3-4) ---
-        // Pushes the body up and bounces its linear velocity. It does NOT yet spin the body
-        // on impact; that arrives with real contact handling.
-        const Real penetration = settings_.ground_height + lowest_extent(b) - b.position.y;
-        if (penetration > Real(0)) {
-            b.position.y += penetration;
-            if (b.velocity.y < Real(0)) {
-                b.velocity.y = -b.velocity.y * b.restitution;
-            }
-        }
     }
 }
 
