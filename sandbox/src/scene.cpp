@@ -112,7 +112,7 @@ phys::Real extent_along(const SpawnSettings& s, const phys::Vec3& n) {
 }
 
 void add_floor(phys::World& world) {
-    phys::Body floor = phys::make_body(phys::Box{{30, Real(0.5), 30}}, 0, {0, Real(-0.5), 0});
+    phys::Body floor = phys::make_body(phys::Box{{60, Real(0.5), 60}}, 0, {0, Real(-0.5), 0});
     floor.friction = Real(0.6);
     floor.restitution = Real(0.2);
     floor.user_data = pack_color(Color{215, 215, 215, 255});
@@ -184,6 +184,25 @@ void build_wall(phys::World& world, phys::Vec3 center, int columns, int rows) {
                 (static_cast<Real>(c) - static_cast<Real>(columns) / 2 + offset) * Real(1.01);
             add_box(world, {Real(0.5), Real(0.25), Real(0.25)}, 3, {x, y, center.z}, kWood,
                     shade(kBrickRed, row * 3 + c));
+        }
+    }
+}
+
+void build_grid(phys::World& world, int count) {
+    const auto side = static_cast<int>(std::ceil(std::sqrt(static_cast<double>(count))));
+    constexpr Real kSpacing = Real(1.5);
+    const Real origin = -static_cast<Real>(side - 1) * kSpacing / 2;
+    constexpr std::array<Color, 4> kPalette{kTowerBlue, kPyramidSand, kDominoRed, kBrickRed};
+    for (int i = 0; i < count; ++i) {
+        const Real x = origin + static_cast<Real>(i % side) * kSpacing;
+        const Real z = origin + static_cast<Real>(i / side) * kSpacing;
+        const Color color = shade(kPalette[static_cast<std::size_t>(i) % kPalette.size()], i / 4);
+        if (i % 3 == 0) {
+            phys::Body ball = phys::make_body(phys::Sphere{Real(0.4)}, 1, {x, Real(0.4), z});
+            ball.user_data = pack_color(color);
+            world.add_body(ball);
+        } else {
+            add_box(world, {Real(0.5), Real(0.5), Real(0.5)}, 1, {x, Real(0.5), z}, kWood, color);
         }
     }
 }

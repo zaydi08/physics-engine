@@ -20,6 +20,9 @@ interactive sandbox for building scenes, launching objects and knocking things o
   the math library is templated and tested in both
 - **Interactive sandbox** with a Dear ImGui panel: object presets, materials, live solver
   tuning, and three mouse tools (place, slingshot with predicted trajectory, grab and drag)
+- **GPU-instanced rendering** with a custom lighting shader: one draw call per shape type.
+  At 2,000 bodies a frame takes 3.6 ms instead of 27.7 ms (7.8x), measured with
+  `sandbox --stress 2000` vs `sandbox --stress 2000 --legacy-render` (release, Apple M5 Pro)
 
 ## Project layout
 
@@ -54,6 +57,7 @@ cmake --preset release && cmake --build --preset release
 ```
 
 `sandbox --screenshot out.png` renders two seconds, saves a screenshot and exits.
+`sandbox --stress N [--legacy-render]` times rendering N bodies (vsync off) and prints the result.
 
 ## Sandbox controls
 

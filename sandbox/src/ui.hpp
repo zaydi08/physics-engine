@@ -14,6 +14,7 @@ struct AppState {
     bool paused{false};
     bool step_once{false};  // advance exactly one physics step while paused
     bool show_contacts{false};
+    bool instanced{true};  // GPU-instanced drawing (fast) vs one draw call per body
     bool gravity_on{true};
     float gravity_strength{9.81f};
     float step_ms{0.0f};  // average time per physics step, for the stats readout

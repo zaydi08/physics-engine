@@ -113,6 +113,17 @@ void scene_section(phys::World& world, Tools& tools, const phys::Vec3& spot) {
         tools.release();
         reset_scene(world);
     }
+    // Stress test: replaces everything with a big grid, to see how far rendering and
+    // physics scale. Watch the FPS and ms/step readouts at the top of the panel.
+    static int stress_count = 1000;
+    ImGui::SetNextItemWidth(120.0f);
+    ImGui::SliderInt("##stress", &stress_count, 100, 4000);
+    ImGui::SameLine();
+    if (ImGui::Button("Stress test")) {
+        tools.release();
+        clear_objects(world);
+        build_grid(world, stress_count);
+    }
 }
 
 void world_section(AppState& app, phys::World& world, OrbitCamera& orbit) {
@@ -127,6 +138,10 @@ void world_section(AppState& app, phys::World& world, OrbitCamera& orbit) {
     ImGui::Checkbox("Show contacts (C)", &app.show_contacts);
     ImGui::SameLine();
     ImGui::Checkbox("Auto-orbit", &orbit.auto_orbit);
+    ImGui::Checkbox("Instanced rendering", &app.instanced);
+    ImGui::SetItemTooltip(
+        "On: one GPU draw call per shape type, with lighting.\nOff: one call per body (the old "
+        "way). Compare the FPS with a stress test.");
 
     // Live solver tuning: watch what happens to a tall tower as you change these.
     phys::SolverSettings& solver = world.settings().solver;

@@ -1,5 +1,6 @@
 add_executable(sandbox
     src/camera.cpp
+    src/instanced_renderer.cpp
     src/main.cpp
     src/render.cpp
     src/scene.cpp

@@ -84,6 +84,10 @@ void build_pyramid(phys::World& world, phys::Vec3 base, int rows);
 void build_dominoes(phys::World& world, phys::Vec3 start, int count);
 void build_wall(phys::World& world, phys::Vec3 center, int columns, int rows);
 
+/// `count` boxes and balls resting in a square grid around the origin, not touching each
+/// other: the stress test for rendering and physics.
+void build_grid(phys::World& world, int count);
+
 // ---- Colors are stored in Body::user_data ----
 
 [[nodiscard]] std::uint64_t pack_color(Color c);

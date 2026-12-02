@@ -5,6 +5,9 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
 #include <span>
 #include <string_view>
 
@@ -13,6 +16,7 @@
 #include <rlImGui.h>
 
 #include "camera.hpp"
+#include "instanced_renderer.hpp"
 #include "phys/world.hpp"
 #include "render.hpp"
 #include "scene.hpp"
@@ -27,25 +31,53 @@ constexpr int kMaxStepsPerFrame = 8;                  // guard against the "spir
 }  // namespace
 
 int main(int argc, char** argv) {
-    // `sandbox --screenshot out.png` renders two seconds, saves a screenshot and exits:
-    // handy for README images and for checking the UI without clicking around.
+    // Command-line options:
+    //   --screenshot out.png   render two seconds, save a screenshot, exit (README images)
+    //   --stress N             N bodies, vsync off, physics paused: time 300 frames of
+    //                          rendering, print the averages, exit (render benchmark)
     const std::span<char*> args{argv, static_cast<std::size_t>(argc)};
-    const char* screenshot_file =
-        (args.size() >= 3 && std::string_view{args[1]} == "--screenshot") ? args[2] : nullptr;
+    const char* screenshot_file = nullptr;
+    int stress_bodies = 0;
+    bool legacy_render = false;  // --legacy-render: one draw call per body, for comparison
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        const std::string_view arg{args[i]};
+        const bool has_value = i + 1 < args.size();
+        if (arg == "--screenshot" && has_value) screenshot_file = args[i + 1];
+        if (arg == "--stress" && has_value) stress_bodies = std::atoi(args[i + 1]);
+        if (arg == "--legacy-render") legacy_render = true;
+    }
+    const bool stress = stress_bodies > 0;
     int frame = 0;
+    double render_ms_total = 0;
 
-    SetConfigFlags(
-        static_cast<unsigned int>(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT));
+    // Vsync caps the frame rate at the display's refresh rate, which would hide the real
+    // render cost, so the benchmark turns it off.
+    unsigned int flags = FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE;
+    if (!stress) flags |= FLAG_VSYNC_HINT;
+    SetConfigFlags(flags);
     InitWindow(1440, 860, "Physics Engine Sandbox");
-    rlImGuiSetup(true);  // dark theme
+    rlImGuiSetup(true);                                                  // dark theme
+    if (stress) ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse;  // panel ignores clicks too
+
+    // GPU resources need the window's OpenGL context, so the renderer is created after
+    // InitWindow and destroyed (reset) before CloseWindow.
+    auto renderer = std::make_unique<sandbox::InstancedRenderer>();
 
     sandbox::OrbitCamera orbit;
     sandbox::Tools tools;
     sandbox::SpawnSettings settings = sandbox::object_presets()[0].settings;
     sandbox::AppState app;
+    app.instanced = !legacy_render;
 
     phys::World world;
-    sandbox::reset_scene(world);
+    if (stress) {
+        world.clear();
+        sandbox::add_floor(world);
+        sandbox::build_grid(world, stress_bodies);
+        app.paused = true;  // measure drawing only
+    } else {
+        sandbox::reset_scene(world);
+    }
 
     phys::Real accumulator = 0;
 
@@ -53,8 +85,10 @@ int main(int argc, char** argv) {
         // ImGui tells us whether IT wants the mouse/keyboard (e.g. you're dragging a slider);
         // if so the 3D view must ignore that input.
         const ImGuiIO& io = ImGui::GetIO();
-        const bool mouse_free = !io.WantCaptureMouse;
-        const bool keys_free = !io.WantCaptureKeyboard;
+        // The stress benchmark ignores all input so a stray click or key can't change the scene
+        // mid-measurement.
+        const bool mouse_free = !stress && !io.WantCaptureMouse;
+        const bool keys_free = !stress && !io.WantCaptureKeyboard;
 
         // ---- Keyboard shortcuts ----
         if (keys_free) {
@@ -105,11 +139,16 @@ int main(int argc, char** argv) {
         app.steps_last_frame = steps;
 
         // ---- Render ----
+        const auto render_start = std::chrono::steady_clock::now();
         BeginDrawing();
         ClearBackground(Color{235, 240, 245, 255});
 
         BeginMode3D(camera);
-        for (const phys::Body& b : world.bodies()) sandbox::draw_body(b);
+        if (app.instanced) {
+            renderer->draw(world);  // one draw call per shape type
+        } else {
+            for (const phys::Body& b : world.bodies()) sandbox::draw_body(b);  // one per body
+        }
         DrawGrid(60, 1.0f);
         if (app.show_contacts) sandbox::draw_contacts(world);
         tools.draw(world, settings);
@@ -122,13 +161,31 @@ int main(int argc, char** argv) {
         rlImGuiEnd();
 
         EndDrawing();
+        const std::chrono::duration<double, std::milli> render_time =
+            std::chrono::steady_clock::now() - render_start;
 
-        if (screenshot_file != nullptr && ++frame == 120) {
+        ++frame;
+        if (stress) {
+            // Skip the first 60 frames: shaders compile and buffers upload while warming up.
+            if (frame > 60) render_ms_total += render_time.count();
+            if (frame == 360) {
+                const double avg = render_ms_total / 300.0;
+                std::printf("STRESS %s bodies=%d avg_frame_ms=%.3f fps=%.1f\n",
+                            app.instanced ? "instanced" : "legacy",
+                            static_cast<int>(world.bodies().size()), avg, 1000.0 / avg);
+                break;
+            }
+        }
+        if (screenshot_file != nullptr && frame == 120) {
             TakeScreenshot(screenshot_file);  // saved in the working directory
             break;
         }
     }
 
+    if (stress && frame < 360) {
+        std::printf("STRESS stopped early after %d frames (window closed)\n", frame);
+    }
+    renderer.reset();
     rlImGuiShutdown();
     CloseWindow();
     return 0;
