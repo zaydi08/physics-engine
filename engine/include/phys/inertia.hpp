@@ -67,7 +67,8 @@ template <std::floating_point T>
 /// it is "rotate into body space, apply I, rotate back": transpose(R) is applied FIRST.)
 template <std::floating_point T>
 [[nodiscard]] constexpr Mat3T<T> rotate_inertia(const Mat3T<T>& local, const QuatT<T>& q) noexcept {
-    return to_matrix(q) * local * transpose(to_matrix(q));  // TODO
+    const Mat3T<T> r = to_matrix(q);
+    return r * local * transpose(r);  // TODO
 }
 
 // ============================================================================
