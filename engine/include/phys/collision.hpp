@@ -55,10 +55,12 @@ namespace phys {
 /// (Absolute values, because the box reaches the same distance in both ways along each axis.)
 /// `direction` is a unit vector.
 /// Sanity check: an unrotated box (axes = x, y, z) viewed along x has radius = half_extents.x.
-[[nodiscard]] inline Real box_projection_radius([[maybe_unused]] const Vec3& half_extents,
-                                                [[maybe_unused]] const std::array<Vec3, 3>& axes,
-                                                [[maybe_unused]] const Vec3& direction) noexcept {
-    return 0;  // TODO
+[[nodiscard]] inline Real box_projection_radius(const Vec3& half_extents,
+                                                const std::array<Vec3, 3>& axes,
+                                                const Vec3& direction) noexcept {
+    return half_extents.x * std::abs(dot(direction, axes[0])) +
+           half_extents.y * std::abs(dot(direction, axes[1])) +
+           half_extents.z * std::abs(dot(direction, axes[2]));
 }
 
 }  // namespace phys

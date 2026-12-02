@@ -1,3 +1,6 @@
+#include <algorithm>
+#include <cmath>
+
 #include "phys/collision.hpp"
 
 namespace phys {
@@ -53,9 +56,83 @@ namespace phys {
 //
 //  Unused `box` and `sphere` markers below can be deleted once you use the parameters.
 // ============================================================================
-std::optional<Manifold> collide_sphere_box([[maybe_unused]] const Body& sphere,
-                                           [[maybe_unused]] const Body& box) {
-    return std::nullopt;  // TODO
+std::optional<Manifold> collide_sphere_box(const Body& sphere, const Body& box) {
+    // --- Steps 1-4 (your code): find the point of the box closest to the sphere's center ---
+
+    const Real radius = std::get<Sphere>(sphere.shape).radius;
+    const Vec3 half = std::get<Box>(box.shape).half_extents;
+
+    // Sphere center in the BOX's own frame: subtract the box position, then undo its rotation.
+    // In this frame the box is axis-aligned and centered at the origin, which makes
+    // "closest point" a simple per-axis clamp.
+    const Vec3 center = rotate(conjugate(box.orientation), sphere.position - box.position);
+
+    const Vec3 closest{std::clamp(center.x, -half.x, half.x), std::clamp(center.y, -half.y, half.y),
+                       std::clamp(center.z, -half.z, half.z)};
+
+    // `diff` runs from the box's surface point to the sphere's center. It has zero length
+    // exactly when the center is inside the box (clamping changed nothing).
+    const Vec3 diff = center - closest;
+    const Real dist2 = length_squared(diff);
+
+    // Closest point farther away than one radius: the sphere doesn't reach the box.
+    if (dist2 > radius * radius) {
+        return std::nullopt;
+    }
+
+    Manifold m;
+
+    // --- Step 5: NORMAL CASE, the sphere's center is outside the box ---
+    if (dist2 > Real(1e-12)) {
+        const Real dist = std::sqrt(dist2);
+        const Real depth = radius - dist;  // how far the sphere pokes into the box
+
+        // diff / dist is a unit vector from the box toward the sphere, in the box frame.
+        // Rotate it back into world space.
+        const Vec3 out = rotate(box.orientation, diff * (Real(1) / dist));
+
+        // Manifold convention: the normal points from A (the sphere) to B (the box),
+        // the opposite of `out`.
+        m.normal = -out;
+
+        // Contact point: the closest point on the box's surface, moved to world space.
+        m.add(box.position + rotate(box.orientation, closest), depth);
+        return m;
+    }
+
+    // --- Step 6: DEEP CASE, the sphere's center is INSIDE the box ---
+    // Now diff is zero, so it can't tell us a direction. Instead push the sphere out through
+    // the NEAREST face. The distance from the center to the face on each axis is
+    // half_i - |center_i|; take the axis where that is smallest.
+    const Real gap_x = half.x - std::abs(center.x);
+    const Real gap_y = half.y - std::abs(center.y);
+    const Real gap_z = half.z - std::abs(center.z);
+
+    Vec3 out_local{};          // unit vector, in the box frame, pointing out through that face
+    Vec3 face_point = center;  // the spot on that face, in the box frame
+    Real gap = gap_x;
+    if (gap_x <= gap_y && gap_x <= gap_z) {
+        const Real sign = center.x < 0 ? Real(-1) : Real(1);  // exactly 0 counts as +
+        out_local = Vec3{sign, 0, 0};
+        face_point.x = sign * half.x;
+        gap = gap_x;
+    } else if (gap_y <= gap_z) {
+        const Real sign = center.y < 0 ? Real(-1) : Real(1);
+        out_local = Vec3{0, sign, 0};
+        face_point.y = sign * half.y;
+        gap = gap_y;
+    } else {
+        const Real sign = center.z < 0 ? Real(-1) : Real(1);
+        out_local = Vec3{0, 0, sign};
+        face_point.z = sign * half.z;
+        gap = gap_z;
+    }
+
+    // To get out, the sphere's center must travel `gap` to reach the face, and then a further
+    // `radius` so that the whole sphere clears it: that is the penetration depth.
+    m.normal = -rotate(box.orientation, out_local);
+    m.add(box.position + rotate(box.orientation, face_point), radius + gap);
+    return m;
 }
 
 }  // namespace phys

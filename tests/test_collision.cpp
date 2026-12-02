@@ -92,10 +92,10 @@ TEST_CASE("Manifold keeps at most kMaxContacts points", "[collision]") {
 }
 
 // ---------------------------------------------------------------------------
-//  YOUR TESTS: hidden by [.todo]. Delete "[.todo]" from one to turn it on.
+//  YOUR TESTS: hidden by . Delete "[.todo]" from one to turn it on.
 // ---------------------------------------------------------------------------
 
-TEST_CASE("#3a sphere vs box: face contact", "[collision][.todo]") {
+TEST_CASE("#3a sphere vs box: face contact", "[collision]") {
     const Body cube = box_at({0, 0, 0}, {Real(0.5), Real(0.5), Real(0.5)});
 
     const auto m = phys::collide_sphere_box(sphere_at({Real(0.9), 0, 0}, Real(0.5)), cube);
@@ -109,7 +109,7 @@ TEST_CASE("#3a sphere vs box: face contact", "[collision][.todo]") {
         phys::collide_sphere_box(sphere_at({Real(1.2), 0, 0}, Real(0.5)), cube).has_value());
 }
 
-TEST_CASE("#3b sphere vs box: rotated box", "[collision][.todo]") {
+TEST_CASE("#3b sphere vs box: rotated box", "[collision]") {
     // A 2x1x1 box turned 90 degrees about Z: its long side now runs along Y, spanning -1..1.
     const Body b =
         box_at({0, 0, 0}, {1, Real(0.5), Real(0.5)}, phys::from_axis_angle(Vec3{0, 0, 1}, kHalfPi));
@@ -124,7 +124,7 @@ TEST_CASE("#3b sphere vs box: rotated box", "[collision][.todo]") {
     CHECK_FALSE(phys::collide_sphere_box(sphere_at({Real(1.3), 0, 0}, Real(0.5)), b).has_value());
 }
 
-TEST_CASE("#3c sphere vs box: corner and deep inside", "[collision][.todo]") {
+TEST_CASE("#3c sphere vs box: corner and deep inside", "[collision]") {
     const Body cube = box_at({0, 0, 0}, {Real(0.5), Real(0.5), Real(0.5)});
 
     // Near a corner the closest point is the corner itself (0.5, 0.5, 0).
@@ -144,7 +144,7 @@ TEST_CASE("#3c sphere vs box: corner and deep inside", "[collision][.todo]") {
     check_vec(inside->contacts[0].point, Vec3{Real(0.5), 0, 0});
 }
 
-TEST_CASE("#3d box vs sphere flips the normal", "[collision][.todo]") {
+TEST_CASE("#3d box vs sphere flips the normal", "[collision]") {
     const Body cube = box_at({0, 0, 0}, {Real(0.5), Real(0.5), Real(0.5)});
     const Body ball = sphere_at({Real(0.9), 0, 0}, Real(0.5));
 
@@ -156,7 +156,7 @@ TEST_CASE("#3d box vs sphere flips the normal", "[collision][.todo]") {
     check_vec(box_first->normal, Vec3{1, 0, 0});      // box -> sphere
 }
 
-TEST_CASE("#4 box projection radius", "[collision][.todo]") {
+TEST_CASE("#4 box projection radius", "[collision]") {
     const Vec3 half{1, 2, 3};
     const std::array<Vec3, 3> axes{Vec3{1, 0, 0}, Vec3{0, 1, 0}, Vec3{0, 0, 1}};
 
@@ -178,7 +178,7 @@ TEST_CASE("#4 box projection radius", "[collision][.todo]") {
 
 // ---- Box vs box: these need YOUR #4 (box_projection_radius) to work. ----
 
-TEST_CASE("#5a box vs box: separated and touching", "[collision][.todo]") {
+TEST_CASE("#5a box vs box: separated and touching", "[collision]") {
     const Vec3 h{Real(0.5), Real(0.5), Real(0.5)};
     const Body a = box_at({0, 0, 0}, h);
 
@@ -187,7 +187,7 @@ TEST_CASE("#5a box vs box: separated and touching", "[collision][.todo]") {
     CHECK_FALSE(phys::collide(a, box_at({Real(2), Real(2), Real(2)}, h)).has_value());
 }
 
-TEST_CASE("#5b box vs box: face on face", "[collision][.todo]") {
+TEST_CASE("#5b box vs box: face on face", "[collision]") {
     const Vec3 h{Real(0.5), Real(0.5), Real(0.5)};
     const Body a = box_at({0, 0, 0}, h);
     const Body b = box_at({Real(0.9), 0, 0}, h);  // overlapping by 0.1 along x
@@ -212,7 +212,7 @@ TEST_CASE("#5b box vs box: face on face", "[collision][.todo]") {
     CHECK_THAT(swapped->contacts[0].depth, WithinAbs(0.1, kEps));
 }
 
-TEST_CASE("#5c box vs box: resting on top, and one rotated corner", "[collision][.todo]") {
+TEST_CASE("#5c box vs box: resting on top, and one rotated corner", "[collision]") {
     const Vec3 h{Real(0.5), Real(0.5), Real(0.5)};
     const Body floor = box_at({0, 0, 0}, h);
 
@@ -233,7 +233,7 @@ TEST_CASE("#5c box vs box: resting on top, and one rotated corner", "[collision]
     CHECK_THAT(corner->contacts[0].point.x, WithinAbs(0.5 - depth, kEps));
 }
 
-TEST_CASE("#5d box vs box: edge against edge", "[collision][.todo]") {
+TEST_CASE("#5d box vs box: edge against edge", "[collision]") {
     const Vec3 h{Real(0.5), Real(0.5), Real(0.5)};
     // A: turned 45 deg about X, so an edge parallel to X points up (top edge at y = 0.7071).
     const Body a = box_at({0, 0, 0}, h, phys::from_axis_angle(Vec3{1, 0, 0}, kQuarterPi));
@@ -248,7 +248,7 @@ TEST_CASE("#5d box vs box: edge against edge", "[collision][.todo]") {
     check_vec(m->contacts[0].point, Vec3{0, Real(0.7), 0}, 1e-3);
 }
 
-TEST_CASE("#5e box vs box: swapping A and B gives a consistent answer", "[collision][.todo]") {
+TEST_CASE("#5e box vs box: swapping A and B gives a consistent answer", "[collision]") {
     struct Pose {
         Vec3 pos;
         Vec3 half;
