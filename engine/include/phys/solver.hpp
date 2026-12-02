@@ -16,9 +16,10 @@ namespace phys {
 struct SolverSettings {
     /// How many passes over all contacts per step. Each pass fixes one contact at a time,
     /// which slightly disturbs its neighbours; more passes = more accurate stacks, more cost.
-    /// 6 is enough with warm starting (measured: an 8-box stack drifts ~1.4 cm in 5 s; without
-    /// warm starting it topples even at 6, and still drifts ~11 cm at 10).
-    int iterations{6};
+    /// 8 with warm starting: the lowest count where stacks of up to 4 boxes come fully to
+    /// rest on both ARM (fused multiply-add) and x86 rounding (measured; at 6 a 4-box stack
+    /// keeps jittering on x86). Taller stacks still jitter slightly at any count.
+    int iterations{8};
 
     /// Baumgarte factor: the fraction of any overlap removed per step (0.1-0.3 is typical).
     /// Higher fixes sinking faster but adds energy (bouncy, jittery stacks).
