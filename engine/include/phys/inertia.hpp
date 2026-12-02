@@ -37,9 +37,9 @@ namespace phys {
 /// Careful: Mat3T starts as the identity (ones on the diagonal), so build the matrix
 /// explicitly: Mat3T<T>{{{a, 0, 0}, {0, a, 0}, {0, 0, a}}}
 template <std::floating_point T>
-[[nodiscard]] constexpr Mat3T<T> sphere_inertia([[maybe_unused]] T mass,
-                                                [[maybe_unused]] T radius) noexcept {
-    return {};  // TODO
+[[nodiscard]] constexpr Mat3T<T> sphere_inertia(T mass, T radius) noexcept {
+    T i = T(2) / T(5) * mass * radius * radius;
+    return {{{i, 0, 0}, {0, i, 0}, {0, 0, i}}};  // TODO
 }
 
 /// TODO(you) #2: Inertia tensor of a SOLID BOX with the given mass and half extents
@@ -49,9 +49,12 @@ template <std::floating_point T>
 ///        Izz = mass/12 * (lx^2 + ly^2)
 /// The off-diagonal entries are 0. Sanity check: a cube should give three equal numbers.
 template <std::floating_point T>
-[[nodiscard]] constexpr Mat3T<T> box_inertia(
-    [[maybe_unused]] T mass, [[maybe_unused]] const Vec3T<T>& half_extents) noexcept {
-    return {};  // TODO
+[[nodiscard]] constexpr Mat3T<T> box_inertia(T mass, const Vec3T<T>& half_extents) noexcept {
+    T n = half_extents.x * half_extents.x + half_extents.y * half_extents.y +
+          half_extents.z * half_extents.z;
+    return {{{mass * (n - half_extents.x * half_extents.x) / 3, 0, 0},
+             {0, mass * (n - half_extents.y * half_extents.y) / 3, 0},
+             {0, 0, mass * (n - half_extents.z * half_extents.z) / 3}}};
 }
 
 /// TODO(you) #3: Rotate an inertia tensor into world space.
@@ -63,9 +66,8 @@ template <std::floating_point T>
 /// inverse. (Why does this formula work? A rotation matrix's transpose is its inverse, so
 /// it is "rotate into body space, apply I, rotate back": transpose(R) is applied FIRST.)
 template <std::floating_point T>
-[[nodiscard]] constexpr Mat3T<T> rotate_inertia([[maybe_unused]] const Mat3T<T>& local,
-                                                [[maybe_unused]] const QuatT<T>& q) noexcept {
-    return {};  // TODO
+[[nodiscard]] constexpr Mat3T<T> rotate_inertia(const Mat3T<T>& local, const QuatT<T>& q) noexcept {
+    return to_matrix(q) * local * transpose(to_matrix(q));  // TODO
 }
 
 // ============================================================================
@@ -82,3 +84,4 @@ template <std::floating_point T>
 }
 
 }  // namespace phys
+   // namespace phys

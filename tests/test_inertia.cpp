@@ -41,7 +41,7 @@ TEST_CASE("Shape volumes", "[shape]") {
 //  YOUR TESTS: hidden by [.todo]. Delete "[.todo]" from one to turn it on.
 // ---------------------------------------------------------------------------
 
-TEMPLATE_TEST_CASE("#1 sphere inertia", "[inertia][.todo]", float, double) {
+TEMPLATE_TEST_CASE("#1 sphere inertia", "[inertia]", float, double) {
     using T = TestType;
     // 2/5 * mass * r^2 = 0.4 * 5 * 3^2 = 18 on the diagonal, zeros elsewhere.
     check_mat(phys::sphere_inertia(T(5), T(3)), Mat3T<T>{{{18, 0, 0}, {0, 18, 0}, {0, 0, 18}}});
@@ -49,7 +49,7 @@ TEMPLATE_TEST_CASE("#1 sphere inertia", "[inertia][.todo]", float, double) {
               Mat3T<T>{{{T(0.4), 0, 0}, {0, T(0.4), 0}, {0, 0, T(0.4)}}});
 }
 
-TEMPLATE_TEST_CASE("#2 box inertia", "[inertia][.todo]", float, double) {
+TEMPLATE_TEST_CASE("#2 box inertia", "[inertia]", float, double) {
     using T = TestType;
     // A 2x2x2 cube (half extents 1) of mass 6: 6/12 * (4 + 4) = 4 on every axis.
     check_mat(phys::box_inertia(T(6), Vec3T<T>{1, 1, 1}),
@@ -61,7 +61,7 @@ TEMPLATE_TEST_CASE("#2 box inertia", "[inertia][.todo]", float, double) {
               Mat3T<T>{{{52, 0, 0}, {0, 40, 0}, {0, 0, 20}}});
 }
 
-TEMPLATE_TEST_CASE("#3 rotating an inertia tensor", "[inertia][.todo]", float, double) {
+TEMPLATE_TEST_CASE("#3 rotating an inertia tensor", "[inertia]", float, double) {
     using T = TestType;
     const Mat3T<T> local{{{52, 0, 0}, {0, 40, 0}, {0, 0, 20}}};
 
