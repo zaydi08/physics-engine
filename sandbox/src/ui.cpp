@@ -1,6 +1,8 @@
 #include "ui.hpp"
 
+#include <algorithm>
 #include <cstddef>
+#include <thread>
 
 #include <imgui.h>
 
@@ -147,6 +149,21 @@ void world_section(AppState& app, phys::World& world, OrbitCamera& orbit) {
     phys::SolverSettings& solver = world.settings().solver;
     ImGui::SeparatorText("Solver");
     ImGui::SliderInt("Iterations", &solver.iterations, 1, 50);
+    ImGui::Checkbox("Warm starting", &solver.warm_starting);
+    ImGui::SetItemTooltip(
+        "Start each step from last step's contact impulses instead of zero.\n"
+        "Turn it off next to a tall tower and watch the stack start to sag and creep.");
+
+    // Threads: 0 means one per CPU core. The result is identical for every setting (the
+    // engine is deterministic), only the speed changes: watch "ms/step" at the top.
+    const int cores = static_cast<int>(std::max(1U, std::thread::hardware_concurrency()));
+    int threads = static_cast<int>(world.settings().threads);
+    if (ImGui::SliderInt("Threads", &threads, 0, cores, threads == 0 ? "all cores" : "%d")) {
+        world.settings().threads = static_cast<unsigned>(threads);
+    }
+    ImGui::SetItemTooltip(
+        "Handing work to other cores costs time too, so the engine only splits up big\n"
+        "scenes. Try it with a stress test of 2000+ bodies; small scenes won't change.");
     float baumgarte = static_cast<float>(solver.baumgarte);
     if (ImGui::SliderFloat("Baumgarte", &baumgarte, 0.0f, 1.0f)) {
         solver.baumgarte = static_cast<phys::Real>(baumgarte);
