@@ -70,18 +70,18 @@ struct AABB {
 ///        a.min <= b.max   AND   b.min <= a.max
 /// Return true only if that holds for x, y and z. (Use <= so boxes that exactly touch count.)
 /// Hint: it's one `return` with six comparisons joined by &&.
-[[nodiscard]] inline bool overlaps([[maybe_unused]] const AABB& a,
-                                   [[maybe_unused]] const AABB& b) noexcept {
-    return false;  // TODO
+[[nodiscard]] inline bool overlaps(const AABB& a, const AABB& b) noexcept {
+    return a.min.x <= b.max.x && a.min.y <= b.max.y && a.min.z <= b.max.z && b.min.x <= a.max.x &&
+           b.min.y <= a.max.y && b.min.z <= a.max.z;
 }
 
 /// TODO(you) #2: The smallest AABB that contains both `a` and `b`.
 /// For `min`, take the smaller of each component of a.min and b.min (std::min on x, y, z).
 /// For `max`, take the larger of each component (std::max). This is how the broad phase in
 /// Milestone 5 will grow groups of bodies into bigger and bigger boxes.
-[[nodiscard]] inline AABB merged([[maybe_unused]] const AABB& a,
-                                 [[maybe_unused]] const AABB& b) noexcept {
-    return {};  // TODO
+[[nodiscard]] inline AABB merged(const AABB& a, const AABB& b) noexcept {
+    return {{std::min(a.min.x, b.min.x), std::min(a.min.y, b.min.y), std::min(a.min.z, b.min.z)},
+            {std::max(a.max.x, b.max.x), std::max(a.max.y, b.max.y), std::max(a.max.z, b.max.z)}};
 }
 
 }  // namespace phys
