@@ -1,4 +1,6 @@
 add_executable(phys_tests
+    test_dynamics.cpp
+    test_inertia.cpp
     test_mat3.cpp
     test_quat.cpp
     test_vec3.cpp

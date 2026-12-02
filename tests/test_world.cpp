@@ -33,14 +33,15 @@ TEST_CASE("Ball comes to rest on the ground", "[world]") {
     phys::World world;
     phys::Body ball;
     ball.position = {0, 5, 0};
-    ball.radius = phys::Real(0.5);
+    ball.shape = phys::Sphere{phys::Real(0.5)};
     const phys::BodyId id = world.add_body(ball);
 
     run(world, 10);
 
     const phys::Body& b = world.body(id);
-    CHECK(b.position.y >= b.radius);
-    CHECK(b.position.y < b.radius + phys::Real(0.01));
+    const phys::Real radius = phys::Real(0.5);
+    CHECK(b.position.y >= radius);
+    CHECK(b.position.y < radius + phys::Real(0.01));
     CHECK(std::abs(b.velocity.y) < phys::Real(0.1));
 }
 
