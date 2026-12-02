@@ -15,6 +15,9 @@
 static void BM_WorldStep_RestingGrid(benchmark::State& state) {
     phys::World world;
     world.settings().threads = static_cast<unsigned>(state.range(1));  // 0 = all cores
+    // sleep 0 = worst case (everything simulated every step); 1 = the boxes fall asleep, which
+    // is what a real scene at rest costs.
+    world.settings().sleep.enabled = state.range(2) != 0;
     world.add_body(
         phys::make_body(phys::Box{{1000, phys::Real(0.5), 1000}}, 0, {0, phys::Real(-0.5), 0}));
 
@@ -27,8 +30,9 @@ static void BM_WorldStep_RestingGrid(benchmark::State& state) {
         world.add_body(phys::make_body(phys::Box{}, 1, {x, phys::Real(0.5), z}));
     }
 
-    // Let everything settle first so we time steady-state resting contact, not the drop.
-    for (int i = 0; i < 30; ++i) world.step(phys::Real(1) / 120);
+    // Let everything settle first so we time steady-state resting contact, not the drop
+    // (1 s, long enough for sleeping bodies to fall asleep).
+    for (int i = 0; i < 120; ++i) world.step(phys::Real(1) / 120);
 
     for ([[maybe_unused]] auto _ : state) {
         world.step(phys::Real(1) / 120);
@@ -36,8 +40,8 @@ static void BM_WorldStep_RestingGrid(benchmark::State& state) {
     }
     state.SetItemsProcessed(state.iterations() * state.range(0));
 }
-// Args: {bodies, threads}. threads 1 = single-threaded, 0 = one per core.
+// Args: {bodies, threads, sleep}. threads 1 = single-threaded, 0 = one per core.
 BENCHMARK(BM_WorldStep_RestingGrid)
-    ->ArgNames({"bodies", "threads"})
-    ->ArgsProduct({{64, 256, 1024, 2048, 8192}, {1, 0}})
+    ->ArgNames({"bodies", "threads", "sleep"})
+    ->ArgsProduct({{64, 256, 1024, 2048, 8192}, {1, 0}, {0, 1}})
     ->Unit(benchmark::kMicrosecond);

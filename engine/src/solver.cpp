@@ -121,7 +121,13 @@ const CachedImpulse* find_cached(std::span<const CachedImpulse> same_pair,
 }
 
 /// One constraint's friction + normal update (one Gauss-Seidel step for one contact point).
-void solve_constraint(ContactConstraint& c, SolverBody& a, SolverBody& b) noexcept {
+///
+/// Returns true if any of its three impulses changed by more than `tolerance` expressed as
+/// a VELOCITY change (m/s). An impulse change dP alters the contact's relative speed by
+/// dP / mass, so "|dP| > tolerance * mass" asks that without a division. Comparing speeds
+/// instead of raw impulses keeps one tolerance meaningful for a pebble and a crate alike.
+bool solve_constraint(ContactConstraint& c, SolverBody& a, SolverBody& b, Real tolerance) noexcept {
+    bool changed = false;
     // Friction first, then the normal: the normal constraint (no sinking) matters most, so it
     // gets the last word in each pass.
     const Real max_friction = c.friction * c.normal_impulse;
@@ -131,7 +137,9 @@ void solve_constraint(ContactConstraint& c, SolverBody& a, SolverBody& b) noexce
         // Kick that would stop all sliding along t, then clamp the running total to the
         // Coulomb limit.
         total = std::clamp(old_total - speed * mass, -max_friction, max_friction);
-        apply_impulse(a, b, c.ra, c.rb, t * (total - old_total));
+        const Real delta = total - old_total;
+        changed = changed || std::abs(delta) > tolerance * mass;
+        apply_impulse(a, b, c.ra, c.rb, t * delta);
     };
     solve_friction(c.tangent1, c.tangent_mass1, c.tangent_impulse1);
     solve_friction(c.tangent2, c.tangent_mass2, c.tangent_impulse2);
@@ -141,7 +149,10 @@ void solve_constraint(ContactConstraint& c, SolverBody& a, SolverBody& b) noexce
     const Real speed = dot(relative_velocity(a, b, c.ra, c.rb), c.normal);
     const Real old_total = c.normal_impulse;
     c.normal_impulse = std::max(old_total + (c.target_speed - speed) * c.normal_mass, Real(0));
-    apply_impulse(a, b, c.ra, c.rb, c.normal * (c.normal_impulse - old_total));
+    const Real delta = c.normal_impulse - old_total;
+    changed = changed || std::abs(delta) > tolerance * c.normal_mass;
+    apply_impulse(a, b, c.ra, c.rb, c.normal * delta);
+    return changed;
 }
 
 /// Union-find ("disjoint set") root of body i, with path halving: every lookup also makes
@@ -152,16 +163,6 @@ std::uint32_t find_root(std::vector<std::uint32_t>& parent, std::uint32_t i) noe
         i = parent[i];
     }
     return i;
-}
-
-/// Runs fn(begin, end) over [0, count) on the pool if there is one, else inline.
-template <class Fn>
-void for_range(ThreadPool* pool, std::size_t count, std::size_t grain, Fn&& fn) {
-    if (pool != nullptr) {
-        pool->parallel_for(count, grain, fn);
-    } else if (count > 0) {
-        fn(std::size_t{0}, count);
-    }
 }
 
 }  // namespace
@@ -183,8 +184,9 @@ void for_range(ThreadPool* pool, std::size_t count, std::size_t grain, Fn&& fn) 
 // ============================================================================
 
 void solve_contacts(std::span<Body> bodies, std::span<const Manifold> manifolds, Real dt,
-                    const SolverSettings& settings, SolverWorkspace& workspace, ThreadPool* pool) {
-    constexpr std::size_t kBodyGrain = 256;
+                    const SolverSettings& settings, SolverWorkspace& workspace, ThreadPool* pool,
+                    const ParallelThresholds& parallel) {
+    constexpr std::size_t kBodyGrain = 1024;
     constexpr std::size_t kManifoldGrain = 64;
 
     // ---- 0. Gather: copy the hot fields of every body into the compact array ----
@@ -192,15 +194,17 @@ void solve_contacts(std::span<Body> bodies, std::span<const Manifold> manifolds,
     // zeros, so it never spins).
     std::vector<SolverBody>& sb = workspace.bodies;
     sb.resize(bodies.size());
-    for_range(pool, bodies.size(), kBodyGrain, [&](std::size_t begin, std::size_t end) {
-        for (std::size_t i = begin; i < end; ++i) {
-            const Body& body = bodies[i];
-            sb[i].velocity = body.velocity;
-            sb[i].angular_velocity = body.angular_velocity;
-            sb[i].inverse_mass = body.inverse_mass;
-            sb[i].inverse_inertia_world = rotate_inertia(body.inverse_inertia, body.orientation);
-        }
-    });
+    parallel_for_if(pool, bodies.size(), parallel.bodies, kBodyGrain,
+                    [&](std::size_t begin, std::size_t end) {
+                        for (std::size_t i = begin; i < end; ++i) {
+                            const Body& body = bodies[i];
+                            sb[i].velocity = body.velocity;
+                            sb[i].angular_velocity = body.angular_velocity;
+                            sb[i].inverse_mass = body.inverse_mass;
+                            sb[i].inverse_inertia_world =
+                                rotate_inertia(body.inverse_inertia, body.orientation);
+                        }
+                    });
 
     // ---- 1. Prepare: turn every contact point into a constraint ----
     // Each manifold writes its points into its own slots [offset, offset + count), found
@@ -224,73 +228,78 @@ void solve_contacts(std::span<Body> bodies, std::span<const Manifold> manifolds,
 
     const auto by_key = [](const CachedImpulse& e) { return e.pair_key; };
 
-    for_range(pool, manifolds.size(), kManifoldGrain, [&](std::size_t begin, std::size_t end) {
-        for (std::size_t mi = begin; mi < end; ++mi) {
-            const Manifold& m = manifolds[mi];
-            const Body& a = bodies[m.a];
-            const Body& b = bodies[m.b];
-            const SolverBody& sa = sb[m.a];
-            const SolverBody& sbb = sb[m.b];
-            // Combined material properties. sqrt for friction (so a frictionless surface
-            // makes the pair frictionless); max for restitution (a bouncy ball bounces off
-            // anything).
-            const Real friction = std::sqrt(a.friction * b.friction);
-            const Real restitution = std::max(a.restitution, b.restitution);
+    parallel_for_if(
+        pool, manifolds.size(), parallel.contacts / 4, kManifoldGrain,
+        [&](std::size_t begin, std::size_t end) {
+            for (std::size_t mi = begin; mi < end; ++mi) {
+                const Manifold& m = manifolds[mi];
+                const Body& a = bodies[m.a];
+                const Body& b = bodies[m.b];
+                const SolverBody& sa = sb[m.a];
+                const SolverBody& sbb = sb[m.b];
+                // Combined material properties. sqrt for friction (so a frictionless surface
+                // makes the pair frictionless); max for restitution (a bouncy ball bounces off
+                // anything).
+                const Real friction = std::sqrt(a.friction * b.friction);
+                const Real restitution = std::max(a.restitution, b.restitution);
 
-            // Last step's entries for this pair: binary search in the sorted cache.
-            const std::uint64_t key = pair_key(m.a, m.b);
-            const auto [first, last] = std::ranges::equal_range(cache, key, {}, by_key);
-            const std::span<const CachedImpulse> same_pair{first, last};
-            const Quat to_local_a = conjugate(a.orientation);  // rotates world -> A's frame
+                // Last step's entries for this pair: binary search in the sorted cache.
+                const std::uint64_t key = pair_key(m.a, m.b);
+                const auto [first, last] = std::ranges::equal_range(cache, key, {}, by_key);
+                const std::span<const CachedImpulse> same_pair{first, last};
+                const Quat to_local_a = conjugate(a.orientation);  // rotates world -> A's frame
 
-            // The tangent basis depends only on the normal, which every point shares.
-            Vec3 t1;
-            Vec3 t2;
-            tangent_basis(m.normal, t1, t2);
+                // The tangent basis depends only on the normal, which every point shares.
+                Vec3 t1;
+                Vec3 t2;
+                tangent_basis(m.normal, t1, t2);
 
-            std::size_t slot = offset[mi];
-            for (const Contact& contact : m.points()) {
-                ContactConstraint& c = constraints[slot];
-                c = ContactConstraint{};  // reset the slot (it holds last step's data)
-                c.a = m.a;
-                c.b = m.b;
-                c.normal = m.normal;
-                c.tangent1 = t1;
-                c.tangent2 = t2;
-                c.ra = contact.point - a.position;
-                c.rb = contact.point - b.position;
-                c.friction = friction;
+                std::size_t slot = offset[mi];
+                for (const Contact& contact : m.points()) {
+                    ContactConstraint& c = constraints[slot];
+                    c = ContactConstraint{};  // reset the slot (it holds last step's data)
+                    c.a = m.a;
+                    c.b = m.b;
+                    c.normal = m.normal;
+                    c.tangent1 = t1;
+                    c.tangent2 = t2;
+                    c.ra = contact.point - a.position;
+                    c.rb = contact.point - b.position;
+                    c.friction = friction;
 
-                c.normal_mass = effective_mass(sa, sbb, c.ra, c.rb, c.normal);
-                c.tangent_mass1 = effective_mass(sa, sbb, c.ra, c.rb, c.tangent1);
-                c.tangent_mass2 = effective_mass(sa, sbb, c.ra, c.rb, c.tangent2);
+                    c.normal_mass = effective_mass(sa, sbb, c.ra, c.rb, c.normal);
+                    c.tangent_mass1 = effective_mass(sa, sbb, c.ra, c.rb, c.tangent1);
+                    c.tangent_mass2 = effective_mass(sa, sbb, c.ra, c.rb, c.tangent2);
 
-                // Target separating speed. Restitution: if they hit fast enough, aim to
-                // leave at e times the approach speed. Baumgarte: aim to remove a fraction
-                // of the overlap (beyond the slop) this step. Use whichever is larger.
-                // Adding them would let a bouncing body pick up extra energy from its overlap.
-                const Real approach = dot(relative_velocity(sa, sbb, c.ra, c.rb), c.normal);
-                const Real bounce =
-                    approach < -settings.restitution_threshold ? -restitution * approach : Real(0);
-                const Real push_out =
-                    settings.baumgarte / dt * std::max(contact.depth - settings.slop, Real(0));
-                c.target_speed = std::max(bounce, push_out);
+                    // Target separating speed. Restitution: if they hit fast enough, aim to
+                    // leave at e times the approach speed. Baumgarte: aim to remove a fraction
+                    // of the overlap (beyond the slop) this step. Use whichever is larger.
+                    // Adding them would let a bouncing body pick up extra energy from its overlap.
+                    const Real approach = dot(relative_velocity(sa, sbb, c.ra, c.rb), c.normal);
+                    const Real bounce = approach < -settings.restitution_threshold
+                                            ? -restitution * approach
+                                            : Real(0);
+                    const Real push_out =
+                        settings.baumgarte / dt * std::max(contact.depth - settings.slop, Real(0));
+                    c.target_speed = std::max(bounce, push_out);
 
-                // Warm start: reuse last step's impulse for the matching point, if any.
-                const Vec3 local = rotate(to_local_a, c.ra);
-                if (const CachedImpulse* old = find_cached(same_pair, local)) {
-                    c.normal_impulse = old->normal_impulse;
-                    // Re-express last step's friction in this step's tangent directions,
-                    // and respect this step's Coulomb limit.
-                    const Real limit = c.friction * c.normal_impulse;
-                    c.tangent_impulse1 = std::clamp(dot(old->friction_impulse, t1), -limit, limit);
-                    c.tangent_impulse2 = std::clamp(dot(old->friction_impulse, t2), -limit, limit);
+                    // Warm start: reuse last step's impulse for the matching point, if any.
+                    const Vec3 local = rotate(to_local_a, c.ra);
+                    if (const CachedImpulse* old = find_cached(same_pair, local)) {
+                        c.normal_impulse = old->normal_impulse;
+                        // Re-express last step's friction in this step's tangent directions,
+                        // and respect this step's Coulomb limit.
+                        const Real limit = c.friction * c.normal_impulse;
+                        c.tangent_impulse1 =
+                            std::clamp(dot(old->friction_impulse, t1), -limit, limit);
+                        c.tangent_impulse2 =
+                            std::clamp(dot(old->friction_impulse, t2), -limit, limit);
+                    }
+                    next_cache[slot] = CachedImpulse{key, local, 0, {}};
+                    ++slot;
                 }
-                next_cache[slot] = CachedImpulse{key, local, 0, {}};
-                ++slot;
             }
-        }
-    });
+        });
 
     // ---- 2. Islands (union-find over contacts between two DYNAMIC bodies) ----
     std::vector<std::uint32_t>& parent = workspace.parent;
@@ -347,7 +356,9 @@ void solve_contacts(std::span<Body> bodies, std::span<const Manifold> manifolds,
 
     // ---- 3. Solve every island: warm start, then iterate (islands run in parallel) ----
     const std::size_t island_count = island_start.size() - 1;
-    for_range(pool, island_count, 8, [&](std::size_t begin, std::size_t end) {
+    // Go parallel only with enough contacts in total; the islands themselves can be tiny.
+    ThreadPool* const island_pool = constraint_count >= parallel.contacts ? pool : nullptr;
+    parallel_for_if(island_pool, island_count, 2, 8, [&](std::size_t begin, std::size_t end) {
         for (std::size_t isl = begin; isl < end; ++isl) {
             const std::span<const std::uint32_t> ids{order.data() + island_start[isl],
                                                      order.data() + island_start[isl + 1]};
@@ -359,9 +370,18 @@ void solve_contacts(std::span<Body> bodies, std::span<const Manifold> manifolds,
                 apply_impulse(sb[c.a], sb[c.b], c.ra, c.rb, p);
             }
             for (int iteration = 0; iteration < settings.iterations; ++iteration) {
+                bool changed = false;
                 for (const std::uint32_t k : ids) {
                     ContactConstraint& c = constraints[k];
-                    solve_constraint(c, sb[c.a], sb[c.b]);
+                    // Not `changed = changed || solve(...)`: || would SKIP the solve once
+                    // changed is true (short-circuit evaluation). Every contact must run.
+                    changed |=
+                        solve_constraint(c, sb[c.a], sb[c.b], settings.convergence_tolerance);
+                }
+                // EARLY OUT: a whole pass where no contact's impulse moved any velocity by
+                // more than the tolerance means another pass would change ~nothing.
+                if (!changed) {
+                    break;
                 }
             }
         }
@@ -381,14 +401,15 @@ void solve_contacts(std::span<Body> bodies, std::span<const Manifold> manifolds,
     std::swap(workspace.cache, next_cache);  // O(1): swaps the vectors' internal pointers
 
     // ---- 5. Scatter: write the solved velocities back (static bodies never changed) ----
-    for_range(pool, bodies.size(), kBodyGrain, [&](std::size_t begin, std::size_t end) {
-        for (std::size_t i = begin; i < end; ++i) {
-            if (sb[i].inverse_mass > Real(0)) {
-                bodies[i].velocity = sb[i].velocity;
-                bodies[i].angular_velocity = sb[i].angular_velocity;
-            }
-        }
-    });
+    parallel_for_if(pool, bodies.size(), parallel.bodies, kBodyGrain,
+                    [&](std::size_t begin, std::size_t end) {
+                        for (std::size_t i = begin; i < end; ++i) {
+                            if (sb[i].inverse_mass > Real(0)) {
+                                bodies[i].velocity = sb[i].velocity;
+                                bodies[i].angular_velocity = sb[i].angular_velocity;
+                            }
+                        }
+                    });
 }
 
 void solve_contacts(std::span<Body> bodies, std::span<const Manifold> manifolds, Real dt,

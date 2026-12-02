@@ -9,6 +9,7 @@
 #include "phys/contact.hpp"
 #include "phys/math/mat3.hpp"
 #include "phys/math/vec3.hpp"
+#include "phys/thread_pool.hpp"
 
 namespace phys {
 
@@ -37,6 +38,13 @@ struct SolverSettings {
     /// contacts need nearly the same impulse every step, so the solver begins close to the
     /// answer and converges in far fewer iterations. This is what makes stacks stable.
     bool warm_starting{true};
+
+    /// Stop iterating an island early once a full pass changes no contact's velocity by
+    /// more than this (m/s). Resting piles, already close thanks to warm starting, often
+    /// converge in a pass or two (measured: 2048 resting boxes 2.39 -> 1.33 ms per step).
+    /// Looser values make stacks jitter again (1e-3: a 4-box stack never settles on x86).
+    /// 0 = always run all `iterations` passes.
+    Real convergence_tolerance{Real(3e-4)};
 };
 
 namespace detail {
@@ -110,13 +118,12 @@ struct SolverWorkspace {
     std::vector<std::uint32_t> island_order;
 };
 
-class ThreadPool;  // forward declaration: a pointer to it needs no full definition
-
 /// Same as below, but reuses `workspace` instead of allocating fresh buffers every call, and
 /// solves independent islands on `pool`'s threads (nullptr = single-threaded). The result
 /// is identical either way.
 void solve_contacts(std::span<Body> bodies, std::span<const Manifold> manifolds, Real dt,
-                    const SolverSettings& settings, SolverWorkspace& workspace, ThreadPool* pool);
+                    const SolverSettings& settings, SolverWorkspace& workspace, ThreadPool* pool,
+                    const ParallelThresholds& parallel = {});
 
 /// Changes the velocities of `bodies` so that the contacts in `manifolds` are respected:
 /// no sinking into each other, bouncing according to restitution, and friction resisting

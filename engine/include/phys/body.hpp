@@ -43,7 +43,21 @@ struct Body {
     /// same hook (Box2D's userData, Jolt's SetUserData) so apps can link a body to their own
     /// data, e.g. a color, a game entity id, or a sound to play on impact.
     std::uint64_t user_data{0};
+
+    // --- Sleeping (managed by World::step; see World::Settings::sleep) ---
+    /// false = asleep: the body is at rest, so the world skips simulating it (no gravity, no
+    /// collision tests against other sleepers or statics, no solving) until something wakes
+    /// it. Static bodies ignore this.
+    bool awake{true};
+    /// How long (seconds) the body has been moving slower than the sleep thresholds.
+    Real sleep_time{0};
 };
+
+/// Wakes a sleeping body and restarts its rest timer.
+inline void wake(Body& b) noexcept {
+    b.awake = true;
+    b.sleep_time = 0;
+}
 
 /// WHY store INVERSE mass: the physics always divides by mass (a = F / m), and static
 /// objects like floors need "infinite" mass. Storing 1/m means a floor is simply 0 instead
@@ -69,16 +83,24 @@ struct Body {
 }
 
 /// Pushes the body with a force through its center of mass: only changes its linear motion.
-inline void apply_force(Body& b, const Vec3& f) noexcept { b.force += f; }
+/// (All three apply_* functions wake the body: a pushed body must start moving again.)
+inline void apply_force(Body& b, const Vec3& f) noexcept {
+    b.force += f;
+    wake(b);
+}
 
 /// Twists the body: only changes its spin. A force applied away from the center produces
 /// BOTH a force and a torque (torque = offset x force, using cross()).
-inline void apply_torque(Body& b, const Vec3& t) noexcept { b.torque += t; }
+inline void apply_torque(Body& b, const Vec3& t) noexcept {
+    b.torque += t;
+    wake(b);
+}
 
 /// Applies a force at a world-space point: push + the twist that results from the offset.
 inline void apply_force_at_point(Body& b, const Vec3& f, const Vec3& world_point) noexcept {
     b.force += f;
     b.torque += cross(world_point - b.position, f);
+    wake(b);
 }
 
 }  // namespace phys

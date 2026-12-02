@@ -64,6 +64,7 @@ TEST_CASE("Multithreaded step gives bit-identical results to single-threaded", "
     const auto simulate = [](unsigned threads) {
         phys::World world;
         world.settings().threads = threads;
+        world.settings().parallel = {0, 0, 0};  // force the threaded paths on a small scene
         world.add_body(
             phys::make_body(phys::Box{{50, phys::Real(0.5), 50}}, 0, {0, phys::Real(-0.5), 0}));
         // Several towers and loose spheres: many islands, some touching each other.
