@@ -6,6 +6,7 @@ add_executable(phys_tests
     test_inertia.cpp
     test_mat3.cpp
     test_quat.cpp
+    test_raycast.cpp
     test_solver.cpp
     test_vec3.cpp
     test_world.cpp)

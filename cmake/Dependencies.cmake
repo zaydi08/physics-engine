@@ -10,6 +10,29 @@ if(PHYS_BUILD_SANDBOX)
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE
         SYSTEM)
     FetchContent_MakeAvailable(raylib)
+
+    # Dear ImGui: immediate-mode UI used by the sandbox's control panel. It ships no CMake
+    # build of its own, so we compile its core source files into a small static library.
+    FetchContent_Declare(imgui
+        URL https://github.com/ocornut/imgui/archive/refs/tags/v1.92.9b.tar.gz
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    # rlImGui: the adapter that lets ImGui draw with raylib and read raylib's input.
+    # The Raylib_5_5 tag matches our raylib version.
+    FetchContent_Declare(rlimgui
+        URL https://github.com/raylib-extras/rlImGui/archive/refs/tags/Raylib_5_5.tar.gz
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    FetchContent_MakeAvailable(imgui rlimgui)
+
+    add_library(imgui STATIC
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp)
+    target_include_directories(imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR})
+
+    add_library(rlimgui STATIC ${rlimgui_SOURCE_DIR}/rlImGui.cpp)
+    target_include_directories(rlimgui SYSTEM PUBLIC ${rlimgui_SOURCE_DIR})
+    target_link_libraries(rlimgui PUBLIC imgui raylib)
 endif()
 
 if(PHYS_BUILD_TESTS)

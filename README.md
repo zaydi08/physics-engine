@@ -2,58 +2,86 @@
 
 [![CI](https://github.com/zaydi08/physics-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/zaydi08/physics-engine/actions/workflows/ci.yml)
 
-A real-time 3D rigid-body physics engine written from scratch in modern C++ (C++23),
-with an interactive 3D visualizer.
+A real-time 3D rigid-body physics engine written from scratch in modern C++ (C++23), with an
+interactive sandbox for building scenes, launching objects and knocking things over.
 
-<!-- TODO: replace with a GIF of the sandbox once collisions work -->
+![Sandbox: a tower, a pyramid and a domino run, with the spawner panel](docs/images/sandbox.png)
 
-## Status
+## Features
 
-Early development — see [docs/ROADMAP.md](docs/ROADMAP.md).
-
-- [x] Build system, CI on Linux/macOS/Windows, sanitizers, tests, benchmarks
-- [x] Fixed-timestep simulation loop + 3D visualizer
-- [ ] Math library (quaternions, matrices, transforms)
-- [ ] Rigid-body dynamics (rotation, inertia tensors)
-- [ ] GJK/EPA collision detection, contact manifolds
-- [ ] Sequential-impulse solver with friction & warm starting
-- [ ] Dynamic AABB tree broad phase
-- [ ] Joints, multithreading, SIMD
+- **Rigid-body dynamics**: quaternion orientation, inertia tensors, gyroscopic torque
+  (asymmetric boxes tumble correctly; tests check angular momentum and energy conservation)
+- **Collision detection**: spheres and boxes; box-box via the Separating Axis Theorem with
+  Sutherland-Hodgman face clipping for full contact patches; AABB pre-test
+- **Contact solver**: sequential impulses with accumulated clamping, Coulomb friction,
+  restitution and Baumgarte stabilization; stacks, pyramids and domino runs stay stable
+- **Ray casting** against spheres and rotated boxes (slab method)
+- **Float or double precision**, chosen at configure time (`-DPHYS_DOUBLE_PRECISION=ON`);
+  the math library is templated and tested in both
+- **Interactive sandbox** with a Dear ImGui panel: object presets, materials, live solver
+  tuning, and three mouse tools (place, slingshot with predicted trajectory, grab and drag)
+- **GPU-instanced rendering** with a custom lighting shader: one draw call per shape type.
+  At 2,000 bodies a frame takes 3.6 ms instead of 27.7 ms (7.8x), measured with
+  `sandbox --stress 2000` vs `sandbox --stress 2000 --legacy-render` (release, Apple M5 Pro)
 
 ## Project layout
 
 ```
-engine/    the physics library (no rendering code — usable by any app)
-sandbox/   3D visualizer app built on raylib
-tests/     unit tests (Catch2)
+engine/    the physics library (no rendering code; usable by any app)
+sandbox/   interactive 3D app: raylib rendering + Dear ImGui panel
+tests/     unit tests (Catch2), run in float, double and under ASan/UBSan in CI
 bench/     micro-benchmarks (Google Benchmark)
 cmake/     build helpers: warnings, sanitizers, dependencies
+docs/      roadmap and images
 ```
 
 ## Building
 
-Requirements: CMake ≥ 3.25, Ninja, and a C++23 compiler (Clang 17+, GCC 13+, MSVC 2022).
-Dependencies (raylib, Catch2, Google Benchmark) are downloaded automatically.
+Requirements: CMake 3.25+, Ninja, and a C++23 compiler (Clang 17+, GCC 13+, MSVC 2022).
+Dependencies (raylib, Dear ImGui, rlImGui, Catch2, Google Benchmark) are downloaded
+automatically at pinned versions.
 
 ```bash
 cmake --preset debug          # configure (Debug + AddressSanitizer + UBSan)
 cmake --build --preset debug  # compile
 ctest --preset debug          # run tests
-./build/debug/sandbox/sandbox # launch the visualizer
+./build/debug/sandbox/sandbox # launch the sandbox
 ```
 
-Use the `release` preset for benchmarks and `profile` for profiling:
+For a smooth frame rate, use the optimized build; `release` is also the one for benchmarks:
 
 ```bash
 cmake --preset release && cmake --build --preset release
+./build/release/sandbox/sandbox
 ./build/release/bench/phys_bench
 ```
 
-### Sandbox controls
+`sandbox --screenshot out.png` renders two seconds, saves a screenshot and exits.
+`sandbox --stress N [--legacy-render]` times rendering N bodies (vsync off) and prints the result.
 
-| Key   | Action             |
-|-------|--------------------|
-| Space | Spawn 25 bodies    |
-| R     | Reset              |
-| P     | Pause              |
-| O     | Toggle orbit camera|
+## Sandbox controls
+
+| Input | Action |
+|---|---|
+| Left click | Use the current tool (place / slingshot / grab) |
+| 1 / 2 / 3 | Place / Slingshot / Grab |
+| Right-drag | Orbit the camera |
+| Scroll | Zoom, or move a grabbed object nearer/farther |
+| Middle-drag | Pan |
+| P / N | Pause / step one physics step |
+| C | Show contact points and normals |
+| R | Reset the scene |
+
+## Status
+
+See [docs/ROADMAP.md](docs/ROADMAP.md).
+
+- [x] Build system, CI on Linux/macOS/Windows, sanitizers, tests, benchmarks
+- [x] Math library (vectors, quaternions, matrices), float/double switch
+- [x] Rigid-body dynamics (rotation, inertia tensors, gyroscopic term)
+- [x] Collision detection (SAT, face clipping, contact manifolds), ray casting
+- [x] Sequential-impulse solver with friction and restitution
+- [x] Interactive sandbox (ImGui panel, presets, place / slingshot / grab)
+- [ ] Warm starting and contact caching
+- [ ] Broad phase (dynamic AABB tree)
+- [ ] Joints, multithreading, SIMD

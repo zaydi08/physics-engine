@@ -1,217 +1,192 @@
-// Sandbox: a real-time 3D window that runs and draws the physics World.
-// The engine (phys) knows nothing about rendering; this app is the only place raylib is used.
+// Sandbox: a real-time 3D window that runs and draws the physics World, with an ImGui panel
+// for spawning objects and mouse tools for placing, launching and grabbing them.
+//
+// The engine (phys) knows nothing about rendering or input; everything here is app code.
 
-#include <algorithm>
-#include <cmath>
-#include <numbers>
-#include <random>
+#include <chrono>
+#include <cstddef>
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
+#include <span>
+#include <string_view>
 
+#include <imgui.h>
 #include <raylib.h>
-#include <rlgl.h>
+#include <rlImGui.h>
 
+#include "camera.hpp"
+#include "instanced_renderer.hpp"
 #include "phys/world.hpp"
+#include "render.hpp"
+#include "scene.hpp"
+#include "tools.hpp"
+#include "ui.hpp"
 
 namespace {
 
 constexpr phys::Real kFixedDt = phys::Real(1) / 120;  // physics runs at 120 Hz regardless of FPS
 constexpr int kMaxStepsPerFrame = 8;                  // guard against the "spiral of death"
 
-// raylib always draws with float, so convert explicitly (a no-op when Real is float).
-Vector3 to_raylib(const phys::Vec3& v) {
-    return {static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)};
-}
-
-phys::Vec3 to_phys(const Vector3& v) {
-    return {static_cast<phys::Real>(v.x), static_cast<phys::Real>(v.y),
-            static_cast<phys::Real>(v.z)};
-}
-
-/// The ground: a big static (mass 0) box whose top face is at y = 0.
-void add_floor(phys::World& world) {
-    phys::Body floor = phys::make_body(phys::Box{{20, phys::Real(0.5), 20}}, 0, {0, -0.5f, 0});
-    floor.friction = phys::Real(0.6);
-    world.add_body(floor);
-}
-
-/// Drops a mix of boxes and balls from above, each spinning a little.
-void spawn_bodies(phys::World& world, std::mt19937& rng, int count) {
-    std::uniform_real_distribution<phys::Real> offset(-4, 4);
-    std::uniform_real_distribution<phys::Real> height(3, 9);
-    std::uniform_real_distribution<phys::Real> size(phys::Real(0.3), phys::Real(0.8));
-    std::uniform_real_distribution<phys::Real> spin(-3, 3);
-    std::uniform_int_distribution<int> coin(0, 2);
-
-    for (int i = 0; i < count; ++i) {
-        const phys::Vec3 position{offset(rng), height(rng), offset(rng)};
-        phys::Body body;
-        if (coin(rng) == 0) {
-            body = phys::make_body(phys::Sphere{size(rng) * phys::Real(0.6)}, 1, position);
-        } else {
-            // A box with three DIFFERENT side lengths tumbles in the most interesting way.
-            const phys::Box box{{size(rng), size(rng), size(rng)}};
-            body = phys::make_body(box, 1, position);
-        }
-        body.angular_velocity = {spin(rng), spin(rng), spin(rng)};
-        body.restitution = phys::Real(0.3);
-        world.add_body(body);
-    }
-}
-
-/// Builds a tower of unit cubes at a random spot. Stacks are the classic stress test for a
-/// physics solver: every box rests on the one below, so errors pile up toward the top.
-void build_tower(phys::World& world, std::mt19937& rng, int height) {
-    std::uniform_real_distribution<phys::Real> spot(-5, 5);
-    const phys::Real x = spot(rng);
-    const phys::Real z = spot(rng);
-    for (int i = 0; i < height; ++i) {
-        // Tiny gaps so the boxes settle onto each other instead of starting overlapped.
-        const phys::Real y = phys::Real(0.5) + static_cast<phys::Real>(i) * phys::Real(1.01);
-        phys::Body box = phys::make_body(phys::Box{{0.5f, 0.5f, 0.5f}}, 1, {x, y, z});
-        box.restitution = 0;
-        world.add_body(box);
-    }
-}
-
-/// Throws a heavy ball from the camera toward whatever the camera is looking at.
-void throw_ball(phys::World& world, const Camera3D& camera) {
-    const phys::Vec3 from = to_phys(camera.position);
-    const phys::Vec3 direction = phys::normalized(to_phys(camera.target) - from);
-    phys::Body ball = phys::make_body(phys::Sphere{phys::Real(0.4)}, 8, from);
-    ball.velocity = direction * phys::Real(25);
-    ball.restitution = phys::Real(0.2);
-    world.add_body(ball);
-}
-
-void reset_scene(phys::World& world, std::mt19937& rng) {
-    world.clear();
-    add_floor(world);
-    spawn_bodies(world, rng, 12);
-    build_tower(world, rng, 6);
-}
-
-/// Draws each contact as a red dot with a line along the contact normal (the direction that
-/// would push the second body out of the first).
-void draw_contacts(const phys::World& world) {
-    for (const phys::Manifold& m : world.contacts()) {
-        const Vector3 n = to_raylib(m.normal);
-        for (const phys::Contact& c : m.points()) {
-            const Vector3 p = to_raylib(c.point);
-            DrawSphere(p, 0.05f, RED);
-            DrawLine3D(p, {p.x + n.x * 0.4f, p.y + n.y * 0.4f, p.z + n.z * 0.4f}, RED);
-        }
-    }
-}
-
-/// Draws one body at its position with its orientation.
-void draw_body(const phys::Body& b) {
-    const bool is_static = b.inverse_mass <= phys::Real(0);
-    std::visit(
-        phys::Overloaded{
-            [&b](const phys::Sphere& s) {
-                DrawSphere(to_raylib(b.position), static_cast<float>(s.radius), MAROON);
-            },
-            [&b, is_static](const phys::Box& box) {
-                // raylib's DrawCube can't rotate, so we move the "drawing origin" to the
-                // body, rotate it, and draw an upright cube there. rlgl keeps a stack of
-                // transformations: push saves the current one, pop restores it.
-                // A quaternion is converted back to "axis + angle" because that's what
-                // rlRotatef wants: angle = 2*acos(w), axis = (x, y, z) (it normalizes it).
-                const float w = std::clamp(static_cast<float>(b.orientation.w), -1.0f, 1.0f);
-                const float angle_deg = 2.0f * std::acos(w) * (180.0f / std::numbers::pi_v<float>);
-                const Vector3 axis = to_raylib({b.orientation.x, b.orientation.y, b.orientation.z});
-
-                rlPushMatrix();
-                rlTranslatef(static_cast<float>(b.position.x), static_cast<float>(b.position.y),
-                             static_cast<float>(b.position.z));
-                rlRotatef(angle_deg, axis.x, axis.y, axis.z);
-                const Vector3 size = to_raylib(box.half_extents * phys::Real(2));
-                DrawCube({0, 0, 0}, size.x, size.y, size.z, is_static ? LIGHTGRAY : DARKBLUE);
-                if (!is_static) DrawCubeWires({0, 0, 0}, size.x, size.y, size.z, BLACK);
-                rlPopMatrix();
-            },
-        },
-        b.shape);
-}
-
 }  // namespace
 
-int main() {
-    SetConfigFlags(
-        static_cast<unsigned int>(FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT));
-    InitWindow(1280, 720, "Physics Engine Sandbox");
+int main(int argc, char** argv) {
+    // Command-line options:
+    //   --screenshot out.png   render two seconds, save a screenshot, exit (README images)
+    //   --stress N             N bodies, vsync off, physics paused: time 300 frames of
+    //                          rendering, print the averages, exit (render benchmark)
+    const std::span<char*> args{argv, static_cast<std::size_t>(argc)};
+    const char* screenshot_file = nullptr;
+    int stress_bodies = 0;
+    bool legacy_render = false;  // --legacy-render: one draw call per body, for comparison
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        const std::string_view arg{args[i]};
+        const bool has_value = i + 1 < args.size();
+        if (arg == "--screenshot" && has_value) screenshot_file = args[i + 1];
+        if (arg == "--stress" && has_value) stress_bodies = std::atoi(args[i + 1]);
+        if (arg == "--legacy-render") legacy_render = true;
+    }
+    const bool stress = stress_bodies > 0;
+    int frame = 0;
+    double render_ms_total = 0;
 
-    Camera3D camera{
-        .position = {16.0f, 10.0f, 16.0f},
-        .target = {0.0f, 2.0f, 0.0f},
-        .up = {0.0f, 1.0f, 0.0f},
-        .fovy = 45.0f,
-        .projection = CAMERA_PERSPECTIVE,
-    };
+    // Vsync caps the frame rate at the display's refresh rate, which would hide the real
+    // render cost, so the benchmark turns it off.
+    unsigned int flags = FLAG_MSAA_4X_HINT | FLAG_WINDOW_RESIZABLE;
+    if (!stress) flags |= FLAG_VSYNC_HINT;
+    SetConfigFlags(flags);
+    InitWindow(1440, 860, "Physics Engine Sandbox");
+    rlImGuiSetup(true);                                                  // dark theme
+    if (stress) ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouse;  // panel ignores clicks too
+
+    // GPU resources need the window's OpenGL context, so the renderer is created after
+    // InitWindow and destroyed (reset) before CloseWindow.
+    auto renderer = std::make_unique<sandbox::InstancedRenderer>();
+
+    sandbox::OrbitCamera orbit;
+    sandbox::Tools tools;
+    sandbox::SpawnSettings settings = sandbox::object_presets()[0].settings;
+    sandbox::AppState app;
+    app.instanced = !legacy_render;
 
     phys::World world;
-    std::mt19937 rng{42};
-    reset_scene(world, rng);
+    if (stress) {
+        world.clear();
+        sandbox::add_floor(world);
+        sandbox::build_grid(world, stress_bodies);
+        app.paused = true;  // measure drawing only
+    } else {
+        sandbox::reset_scene(world);
+    }
 
     phys::Real accumulator = 0;
-    bool paused = false;
-    bool orbit = true;
-    bool gravity_on = true;
-    bool show_contacts = false;
 
     while (!WindowShouldClose()) {
-        // ---- Input ----
-        if (IsKeyPressed(KEY_SPACE)) spawn_bodies(world, rng, 12);
-        if (IsKeyPressed(KEY_T)) build_tower(world, rng, 6);
-        if (IsKeyPressed(KEY_B)) throw_ball(world, camera);
-        if (IsKeyPressed(KEY_R)) reset_scene(world, rng);
-        if (IsKeyPressed(KEY_P)) paused = !paused;
-        if (IsKeyPressed(KEY_O)) orbit = !orbit;
-        if (IsKeyPressed(KEY_C)) show_contacts = !show_contacts;
-        if (IsKeyPressed(KEY_G)) {
-            gravity_on = !gravity_on;
-            world.settings().gravity =
-                gravity_on ? phys::Vec3{0, phys::Real(-9.81), 0} : phys::Vec3{};
+        // ImGui tells us whether IT wants the mouse/keyboard (e.g. you're dragging a slider);
+        // if so the 3D view must ignore that input.
+        const ImGuiIO& io = ImGui::GetIO();
+        // The stress benchmark ignores all input so a stray click or key can't change the scene
+        // mid-measurement.
+        const bool mouse_free = !stress && !io.WantCaptureMouse;
+        const bool keys_free = !stress && !io.WantCaptureKeyboard;
+
+        // ---- Keyboard shortcuts ----
+        if (keys_free) {
+            if (IsKeyPressed(KEY_ONE)) tools.tool = sandbox::Tool::Place;
+            if (IsKeyPressed(KEY_TWO)) tools.tool = sandbox::Tool::Slingshot;
+            if (IsKeyPressed(KEY_THREE)) tools.tool = sandbox::Tool::Grab;
+            if (IsKeyPressed(KEY_P)) app.paused = !app.paused;
+            if (IsKeyPressed(KEY_N)) app.step_once = true;
+            if (IsKeyPressed(KEY_C)) app.show_contacts = !app.show_contacts;
+            if (IsKeyPressed(KEY_R)) {
+                tools.release();
+                sandbox::reset_scene(world);
+            }
         }
-        if (orbit) UpdateCamera(&camera, CAMERA_ORBITAL);
+
+        // ---- Camera and tools ----
+        orbit.update(mouse_free || tools.busy(), !tools.busy());
+        const Camera3D camera = orbit.camera();
+        tools.update(world, settings, camera, mouse_free);
 
         // ---- Fixed-timestep simulation ----
-        // Each step detects contacts and solves them, so the contacts drawn below are the
-        // ones from the most recent step.
-        if (!paused) {
+        // Physics always advances in equal 1/120 s steps, however fast the screen refreshes:
+        // the frame's elapsed time goes into an "accumulator" and we take as many whole
+        // steps as fit. Equal steps keep the simulation stable and repeatable.
+        int steps = 0;
+        const auto start = std::chrono::steady_clock::now();
+        if (!app.paused) {
             accumulator += static_cast<phys::Real>(GetFrameTime());
-            int steps = 0;
             while (accumulator >= kFixedDt && steps < kMaxStepsPerFrame) {
+                tools.apply_forces(world);  // forces last one step, so re-apply each step
                 world.step(kFixedDt);
                 accumulator -= kFixedDt;
                 ++steps;
             }
             if (steps == kMaxStepsPerFrame) accumulator = 0;
+        } else if (app.step_once) {
+            tools.apply_forces(world);
+            world.step(kFixedDt);
+            steps = 1;
         }
+        app.step_once = false;
+        if (steps > 0) {
+            const std::chrono::duration<float, std::milli> elapsed =
+                std::chrono::steady_clock::now() - start;
+            // Smooth the readout so it's legible (exponential moving average).
+            app.step_ms = 0.9f * app.step_ms + 0.1f * (elapsed.count() / static_cast<float>(steps));
+        }
+        app.steps_last_frame = steps;
 
         // ---- Render ----
+        const auto render_start = std::chrono::steady_clock::now();
         BeginDrawing();
-        ClearBackground(RAYWHITE);
+        ClearBackground(Color{235, 240, 245, 255});
 
         BeginMode3D(camera);
-        for (const phys::Body& b : world.bodies()) {
-            draw_body(b);
+        if (app.instanced) {
+            renderer->draw(world);  // one draw call per shape type
+        } else {
+            for (const phys::Body& b : world.bodies()) sandbox::draw_body(b);  // one per body
         }
-        DrawGrid(40, 1.0f);
-        if (show_contacts) draw_contacts(world);
+        DrawGrid(60, 1.0f);
+        if (app.show_contacts) sandbox::draw_contacts(world);
+        tools.draw(world, settings);
         EndMode3D();
 
-        DrawFPS(10, 10);
-        DrawText(TextFormat("Bodies: %d   Contacts: %d   Gravity: %s",
-                            static_cast<int>(world.bodies().size()),
-                            static_cast<int>(world.contacts().size()), gravity_on ? "on" : "off"),
-                 10, 35, 20, DARKGRAY);
-        DrawText(
-            "SPACE drop  T tower  B throw ball  R reset  P pause  O orbit  G gravity  C contacts",
-            10, 60, 20, DARKGRAY);
-        if (paused) DrawText("PAUSED", 10, 85, 20, RED);
+        rlImGuiBegin();
+        const phys::Vec3 scene_spot{static_cast<phys::Real>(camera.target.x), 0,
+                                    static_cast<phys::Real>(camera.target.z)};
+        sandbox::draw_panel(app, settings, tools, world, orbit, scene_spot);
+        rlImGuiEnd();
+
         EndDrawing();
+        const std::chrono::duration<double, std::milli> render_time =
+            std::chrono::steady_clock::now() - render_start;
+
+        ++frame;
+        if (stress) {
+            // Skip the first 60 frames: shaders compile and buffers upload while warming up.
+            if (frame > 60) render_ms_total += render_time.count();
+            if (frame == 360) {
+                const double avg = render_ms_total / 300.0;
+                std::printf("STRESS %s bodies=%d avg_frame_ms=%.3f fps=%.1f\n",
+                            app.instanced ? "instanced" : "legacy",
+                            static_cast<int>(world.bodies().size()), avg, 1000.0 / avg);
+                break;
+            }
+        }
+        if (screenshot_file != nullptr && frame == 120) {
+            TakeScreenshot(screenshot_file);  // saved in the working directory
+            break;
+        }
     }
 
+    if (stress && frame < 360) {
+        std::printf("STRESS stopped early after %d frames (window closed)\n", frame);
+    }
+    renderer.reset();
+    rlImGuiShutdown();
     CloseWindow();
     return 0;
 }

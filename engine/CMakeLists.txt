@@ -2,6 +2,7 @@ add_library(phys
     src/broad_phase.cpp
     src/collision.cpp
     src/dynamics.cpp
+    src/raycast.cpp
     src/solver.cpp
     src/sphere_box.cpp
     src/thread_pool.cpp
