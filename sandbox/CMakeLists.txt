@@ -5,5 +5,6 @@ add_executable(sandbox
     src/scene.cpp
     src/tools.cpp
     src/ui.cpp)
-target_link_libraries(sandbox PRIVATE phys::phys raylib rlimgui)
+# rlimgui brings raylib with it (PUBLIC), so raylib is not listed again here.
+target_link_libraries(sandbox PRIVATE phys::phys rlimgui)
 phys_set_warnings(sandbox)
