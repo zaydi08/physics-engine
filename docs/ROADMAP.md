@@ -8,6 +8,22 @@ daily driver, and commit on a feature branch with a PR so CI runs.
 Bullet) aim for: stable stacking, believable friction, no tunneling, no jitter,
 energy that doesn't blow up — at 60+ FPS with thousands of bodies.
 
+## Status at v1.0 (project complete)
+
+| Milestone | Status | What was built |
+|---|---|---|
+| M1 Math library | Done | `Vec3`/`Quat`/`Mat3` templates with a float/double switch; `AABB` in M3 |
+| M2 Rigid-body dynamics | Done | Inertia tensors, gyroscopic term, world-space inverse inertia; sleeping added later |
+| M3 Narrow phase | Partly | Sphere-sphere, sphere-box, box-box (SAT + Sutherland-Hodgman clipping), ray casting. No capsules, convex hulls or GJK/EPA |
+| M4 Solver | Done | Sequential impulses, friction, restitution, Baumgarte, warm starting with a sorted contact cache, convergence early-out |
+| M5 Broad phase | Done, differently | Sort and sweep with temporal coherence and active/sleeping lists instead of a dynamic AABB tree |
+| M6 Joints | Not built | |
+| M7 Performance | Mostly | Hot/cold data split, island detection, thread pool with island-parallel solving (deterministic), work thresholds. No SIMD, PGO or LTO |
+| M8 Stretch goals | Not built | Explosions and an interactive sandbox with GPU-instanced rendering were built instead |
+
+Measured results for every step: [BENCHMARKS.md](BENCHMARKS.md). The rest of this file is
+the original plan, kept for reference.
+
 ---
 
 ## M1 — Math library

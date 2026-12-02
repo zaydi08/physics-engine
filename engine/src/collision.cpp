@@ -164,7 +164,7 @@ std::optional<Manifold> collide_sphere_sphere(const Body& a, const Body& b) {
 //
 //  For each candidate axis L we compute the OVERLAP of the two boxes' shadows on L:
 //      overlap = radius_A + radius_B - |distance between centers along L|
-//  where radius_X is box_projection_radius (YOUR #4). A negative overlap means a gap: the
+//  where radius_X is box_projection_radius. A negative overlap means a gap: the
 //  boxes are separated, so we stop immediately and report no collision. If every axis
 //  overlaps, the boxes collide, and the axis with the SMALLEST overlap is the cheapest way
 //  to push them apart: that is the contact normal, and that overlap is the depth.

@@ -56,10 +56,9 @@ TEST_CASE("aabb_of a rotated box grows to fit its corners", "[aabb]") {
 }
 
 // ---------------------------------------------------------------------------
-//  YOUR TESTS: hidden by [.todo]. Delete "[.todo]" from one to turn it on.
 // ---------------------------------------------------------------------------
 
-TEST_CASE("#1 overlaps", "[aabb]") {
+TEST_CASE("overlaps", "[aabb]") {
     const AABB a = box({0, 0, 0}, {2, 2, 2});
 
     CHECK(phys::overlaps(a, box({1, 1, 1}, {3, 3, 3})));           // partial overlap
@@ -78,7 +77,7 @@ TEST_CASE("#1 overlaps", "[aabb]") {
     CHECK_FALSE(phys::overlaps(box({2.1f, 0, 0}, {3, 2, 2}), a));
 }
 
-TEST_CASE("#2 merged", "[aabb]") {
+TEST_CASE("merged", "[aabb]") {
     const AABB m = phys::merged(box({0, 0, 0}, {1, 1, 1}), box({-1, 2, 0.5f}, {0.5f, 3, 4}));
     check_vec(m.min, Vec3{-1, 0, 0});
     check_vec(m.max, Vec3{1, 3, 4});

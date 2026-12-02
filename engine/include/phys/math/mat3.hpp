@@ -37,13 +37,11 @@ struct Mat3T {
 using Mat3 = Mat3T<Real>;
 
 // ============================================================================
-//  YOUR TURN: all six are yours, no worked examples this time.
-//  Tests are in tests/test_mat3.cpp, hidden by "[.todo]". Do them in order.
 //  Use `for` loops over `i`, `j`, `k` in 0..2 where you can: writing out all
 //  nine entries by hand works too, but loops are shorter and you'll learn more.
 // ============================================================================
 
-/// TODO(you) #1: Transpose: swap rows and columns, so result.m[i][j] == a.m[j][i].
+/// Transpose: swap rows and columns, so result.m[i][j] == a.m[j][i].
 /// (For a pure rotation matrix the transpose is also its inverse. That's used everywhere.)
 template <std::floating_point T>
 [[nodiscard]] constexpr Mat3T<T> transpose(const Mat3T<T>& a) noexcept {
@@ -56,13 +54,13 @@ template <std::floating_point T>
     return result;
 }
 
-/// TODO(you) #2: Matrix times vector: each output component is the dot product of one ROW
+/// Matrix times vector: each output component is the dot product of one ROW
 /// of the matrix with the vector, e.g. result.x = m[0][0]*v.x + m[0][1]*v.y + m[0][2]*v.z.
 template <std::floating_point T>
 [[nodiscard]] constexpr Vec3T<T> operator*(const Mat3T<T>& a, const Vec3T<T>& v) noexcept {
     return {a.m[0][0] * v.x + a.m[0][1] * v.y + a.m[0][2] * v.z,
             a.m[1][0] * v.x + a.m[1][1] * v.y + a.m[1][2] * v.z,
-            a.m[2][0] * v.x + a.m[2][1] * v.y + a.m[2][2] * v.z};  // TODO
+            a.m[2][0] * v.x + a.m[2][1] * v.y + a.m[2][2] * v.z};
 }
 
 /// #3  Matrix times matrix

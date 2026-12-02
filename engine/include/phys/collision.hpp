@@ -14,23 +14,22 @@ namespace phys {
 /// touch, otherwise a Manifold whose normal points from `a` toward `b`.
 ///
 /// This picks the right algorithm for the pair of shapes using std::visit on BOTH shapes:
-///     sphere-sphere:  collide_sphere_sphere   (written for you, a worked example)
-///     sphere-box:     collide_sphere_box      (YOUR #3, in src/sphere_box.cpp)
-///     box-box:        collide_box_box         (written for you: SAT, uses YOUR #4)
+///     sphere-sphere:  collide_sphere_sphere   (a worked example)
+///     sphere-box:     collide_sphere_box      (src/sphere_box.cpp)
+///     box-box:        collide_box_box         (Separating Axis Theorem, src/collision.cpp)
 [[nodiscard]] std::optional<Manifold> collide(const Body& a, const Body& b);
 
 /// Both bodies must hold a Sphere.
 [[nodiscard]] std::optional<Manifold> collide_sphere_sphere(const Body& a, const Body& b);
 
 /// `sphere` must hold a Sphere and `box` a Box. The returned normal points from the SPHERE
-/// toward the BOX. YOUR #3: implemented in src/sphere_box.cpp.
+/// toward the BOX. Implemented in src/sphere_box.cpp.
 [[nodiscard]] std::optional<Manifold> collide_sphere_box(const Body& sphere, const Body& box);
 
 /// Both bodies must hold a Box. Separating Axis Theorem; see src/collision.cpp.
 [[nodiscard]] std::optional<Manifold> collide_box_box(const Body& a, const Body& b);
 
 // ============================================================================
-//  YOUR TURN #4. Tests: tests/test_collision.cpp (hidden by "[.todo]").
 //
 //  BACKGROUND, the Separating Axis Theorem (SAT): two convex shapes do NOT overlap if and
 //  only if you can find a direction (an "axis") along which their SHADOWS don't overlap.
@@ -41,7 +40,7 @@ namespace phys {
 //  one measurement it needs, "how long is a box's shadow?", is your function.
 // ============================================================================
 
-/// TODO(you) #4: How far a box reaches in each direction along `direction`, measured from
+/// How far a box reaches in each direction along `direction`, measured from
 /// the box center. This is HALF the length of the box's shadow on that axis.
 ///
 /// `axes` are the box's three local axes expressed in world space (unit vectors,

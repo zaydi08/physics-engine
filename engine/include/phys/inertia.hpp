@@ -26,11 +26,7 @@ namespace phys {
 //  too (see rotate_inertia below).
 // ============================================================================
 
-// ============================================================================
-//  YOUR TURN #1-#3. Tests: tests/test_inertia.cpp (hidden by "[.todo]").
-// ============================================================================
-
-/// TODO(you) #1: Inertia tensor of a SOLID SPHERE with the given mass and radius.
+/// Inertia tensor of a SOLID SPHERE with the given mass and radius.
 /// Every sphere axis is the same, so the diagonal has the same value three times:
 ///        I = (2/5) * mass * radius^2
 /// Return a Mat3T with that value at [0][0], [1][1] and [2][2] and ZEROS elsewhere.
@@ -39,10 +35,10 @@ namespace phys {
 template <std::floating_point T>
 [[nodiscard]] constexpr Mat3T<T> sphere_inertia(T mass, T radius) noexcept {
     T i = T(2) / T(5) * mass * radius * radius;
-    return {{{i, 0, 0}, {0, i, 0}, {0, 0, i}}};  // TODO
+    return {{{i, 0, 0}, {0, i, 0}, {0, 0, i}}};
 }
 
-/// TODO(you) #2: Inertia tensor of a SOLID BOX with the given mass and half extents
+/// Inertia tensor of a SOLID BOX with the given mass and half extents
 /// (hx, hy, hz). With FULL side lengths lx = 2*hx, ly = 2*hy, lz = 2*hz:
 ///        Ixx = mass/12 * (ly^2 + lz^2)      spinning around x: the y and z sizes matter
 ///        Iyy = mass/12 * (lx^2 + lz^2)
@@ -57,7 +53,7 @@ template <std::floating_point T>
              {0, 0, mass * (n - half_extents.z * half_extents.z) / 3}}};
 }
 
-/// TODO(you) #3: Rotate an inertia tensor into world space.
+/// Rotate an inertia tensor into world space.
 /// `local` is the tensor in the body's own axes. Once the body is rotated by `q`, the tensor
 /// in WORLD axes is:
 ///        I_world = R * I_local * transpose(R)          where R = to_matrix(q)
@@ -68,7 +64,7 @@ template <std::floating_point T>
 template <std::floating_point T>
 [[nodiscard]] constexpr Mat3T<T> rotate_inertia(const Mat3T<T>& local, const QuatT<T>& q) noexcept {
     const Mat3T<T> r = to_matrix(q);
-    return r * local * transpose(r);  // TODO
+    return r * local * transpose(r);
 }
 
 // ============================================================================
