@@ -9,22 +9,26 @@
 
 namespace {
 
-constexpr float kFixedDt = 1.0f / 120.0f;  // physics runs at 120 Hz regardless of frame rate
-constexpr int kMaxStepsPerFrame = 8;       // guard against the "spiral of death"
+constexpr phys::Real kFixedDt =
+    phys::Real(1) / 120;              // physics runs at 120 Hz regardless of frame rate
+constexpr int kMaxStepsPerFrame = 8;  // guard against the "spiral of death"
 
-Vector3 to_raylib(const phys::Vec3& v) { return {v.x, v.y, v.z}; }
+// raylib always draws with float, so convert explicitly (a no-op when Real is float).
+Vector3 to_raylib(const phys::Vec3& v) {
+    return {static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)};
+}
 
 void spawn_balls(phys::World& world, std::mt19937& rng, int count) {
-    std::uniform_real_distribution<float> offset(-4.0f, 4.0f);
-    std::uniform_real_distribution<float> height(4.0f, 12.0f);
-    std::uniform_real_distribution<float> radius(0.2f, 0.6f);
+    std::uniform_real_distribution<phys::Real> offset(-4, 4);
+    std::uniform_real_distribution<phys::Real> height(4, 12);
+    std::uniform_real_distribution<phys::Real> radius(phys::Real(0.2), phys::Real(0.6));
     for (int i = 0; i < count; ++i) {
         world.add_body(phys::Body{
             .position = {offset(rng), height(rng), offset(rng)},
-            .velocity = {0.0f, 0.0f, 0.0f},
+            .velocity = {},
             .radius = radius(rng),
-            .inverse_mass = 1.0f,
-            .restitution = 0.7f,
+            .inverse_mass = 1,
+            .restitution = phys::Real(0.7),
         });
     }
 }
@@ -48,7 +52,7 @@ int main() {
     std::mt19937 rng{42};
     spawn_balls(world, rng, 25);
 
-    float accumulator = 0.0f;
+    phys::Real accumulator = 0;
     bool paused = false;
     bool orbit = true;
 
@@ -62,14 +66,14 @@ int main() {
 
         // ---- Fixed-timestep simulation ----
         if (!paused) {
-            accumulator += GetFrameTime();
+            accumulator += static_cast<phys::Real>(GetFrameTime());
             int steps = 0;
             while (accumulator >= kFixedDt && steps < kMaxStepsPerFrame) {
                 world.step(kFixedDt);
                 accumulator -= kFixedDt;
                 ++steps;
             }
-            if (steps == kMaxStepsPerFrame) accumulator = 0.0f;
+            if (steps == kMaxStepsPerFrame) accumulator = 0;
         }
 
         // ---- Render ----
@@ -80,7 +84,7 @@ int main() {
         DrawPlane({0.0f, 0.0f, 0.0f}, {40.0f, 40.0f}, LIGHTGRAY);
         DrawGrid(40, 1.0f);
         for (const phys::Body& b : world.bodies()) {
-            DrawSphere(to_raylib(b.position), b.radius, MAROON);
+            DrawSphere(to_raylib(b.position), static_cast<float>(b.radius), MAROON);
         }
         EndMode3D();
 

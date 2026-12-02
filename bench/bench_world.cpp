@@ -11,12 +11,12 @@ static void BM_WorldStep(benchmark::State& state) {
     const auto count = static_cast<std::size_t>(state.range(0));
     for (std::size_t i = 0; i < count; ++i) {
         phys::Body b;
-        b.position = {static_cast<float>(i % 100), 10.0f, static_cast<float>(i / 100)};
+        b.position = {static_cast<phys::Real>(i % 100), 10, static_cast<phys::Real>(i / 100)};
         world.add_body(b);
     }
 
     for ([[maybe_unused]] auto _ : state) {
-        world.step(1.0f / 120.0f);
+        world.step(phys::Real(1) / 120);
         benchmark::ClobberMemory();
     }
     state.SetItemsProcessed(state.iterations() * state.range(0));

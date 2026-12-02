@@ -14,7 +14,7 @@ jobs:
         os: [ubuntu-24.04, macos-15, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install dependencies (Linux)
         if: runner.os == 'Linux'
@@ -48,16 +48,26 @@ jobs:
     env:
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: sudo apt-get update && sudo apt-get install -y ninja-build
       - run: cmake --preset ci-sanitize
       - run: cmake --build --preset ci-sanitize
       - run: ctest --preset ci-sanitize
 
+  double-precision:
+    name: Double precision
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - run: cmake --preset ci-double
+      - run: cmake --build --preset ci-double
+      - run: ctest --preset ci-double
+
   format:
     name: clang-format
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Check formatting
         run: pipx run clang-format==19.1.7 --dry-run --Werror $(git ls-files '*.cpp' '*.hpp')
