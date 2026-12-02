@@ -51,6 +51,8 @@ public:
         bodies_.clear();
         contacts_.clear();
         sleep_group_.clear();
+        aabbs_.clear();
+        aabb_dirty_.clear();
         // Body ids get reused after a clear, so last step's warm-start impulses would be
         // matched to the wrong bodies.
         solver_workspace_.cache.clear();
@@ -87,6 +89,7 @@ public:
     [[nodiscard]] Body& body(BodyId id) {
         Body& b = bodies_.at(id);
         wake(b);
+        aabb_dirty_[id] = 1;  // it may be moved: recompute its bounding box next step
         return b;
     }
     /// Wakes every body, e.g. after changing gravity: sleepers would otherwise ignore it.
@@ -101,7 +104,12 @@ private:
     std::vector<Manifold> contacts_;
 
     // Scratch buffers reused every step (they keep their capacity, so no per-step mallocs).
+    // Bounding boxes are CACHED between steps: a static or sleeping body's box can't change,
+    // so only awake bodies and "dirty" ones (new, accessed through body(id), or just put to
+    // sleep) are recomputed.
     std::vector<AABB> aabbs_;
+    std::vector<std::uint8_t> aabb_dirty_;  // uint8_t, not vector<bool>: see world.cpp
+    std::vector<std::uint8_t> active_;      // 1 = dynamic and awake, for the broad phase
     std::vector<BodyPair> pairs_;
     SweepAndPrune broad_phase_;
     SolverWorkspace solver_workspace_;
@@ -119,8 +127,10 @@ private:
     std::vector<std::uint32_t> group_of_root_;
     std::vector<std::uint32_t> groups_to_wake_;
     void update_sleep(Real dt);
-    bool wake_touched_sleepers();  // returns true if anything woke
-    ThreadPool* pool();            // returns nullptr when running single-threaded
+    bool wake_touched_sleepers();                     // returns true if anything woke
+    void wake_sleepers_overlapping(const AABB& box);  // adds their groups to groups_to_wake_
+    void wake_listed_groups();                        // wakes groups_to_wake_
+    ThreadPool* pool();  // returns nullptr when running single-threaded
 };
 
 }  // namespace phys

@@ -105,3 +105,32 @@ TEST_CASE("Sleeping: can be switched off", "[sleep]") {
     run(world, 3);
     CHECK(world.bodies()[top].awake);
 }
+
+TEST_CASE("Sleeping: moving a static body wakes the sleepers resting on it", "[sleep]") {
+    phys::World world;
+    // A static platform high above the floor, with a box asleep on top of it.
+    const phys::BodyId platform =
+        world.add_body(phys::make_body(phys::Box{{2, Real(0.5), 2}}, 0, {0, Real(4.5), 0}));
+    add_floor(world);
+    const phys::BodyId box = world.add_body(phys::make_body(phys::Box{}, 1, {0, Real(5.5), 0}));
+    run(world, 2);
+    REQUIRE_FALSE(world.bodies()[box].awake);
+
+    // Pull the platform out from under it. Nothing awake touches the box, but it must not
+    // be left floating: it should wake and fall to the floor.
+    world.body(platform).position.x = 20;
+    run(world, 4);  // a 4.5 m drop bounces for ~3 s before it settles
+    CHECK_THAT(world.bodies()[box].position.y, WithinAbs(0.5, 0.05));
+}
+
+TEST_CASE("Sleeping: a whole sleeping scene produces no contacts or pairs", "[sleep]") {
+    phys::World world;
+    add_floor(world);
+    for (int i = 0; i < 20; ++i) add_stack(world, 2, static_cast<Real>(i) * 2);
+    run(world, 3);
+    for (const phys::Body& b : world.bodies()) {
+        if (b.inverse_mass > 0) REQUIRE_FALSE(b.awake);
+    }
+    world.step(kDt);
+    CHECK(world.contacts().empty());
+}
