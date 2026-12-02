@@ -1,4 +1,5 @@
 add_library(phys
+    src/dynamics.cpp
     src/world.cpp)
 add_library(phys::phys ALIAS phys)
 

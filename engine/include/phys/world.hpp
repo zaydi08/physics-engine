@@ -28,6 +28,8 @@ public:
     [[nodiscard]] std::span<const Body> bodies() const noexcept { return bodies_; }
     [[nodiscard]] Body& body(BodyId id) { return bodies_.at(id); }
     [[nodiscard]] const Settings& settings() const noexcept { return settings_; }
+    /// Mutable access, e.g. to toggle gravity from the sandbox.
+    [[nodiscard]] Settings& settings() noexcept { return settings_; }
 
 private:
     Settings settings_{};

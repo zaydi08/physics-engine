@@ -10,7 +10,7 @@ static void BM_WorldStep(benchmark::State& state) {
     phys::World world;
     const auto count = static_cast<std::size_t>(state.range(0));
     for (std::size_t i = 0; i < count; ++i) {
-        phys::Body b;
+        phys::Body b = phys::make_body(phys::Box{}, 1);
         b.position = {static_cast<phys::Real>(i % 100), 10, static_cast<phys::Real>(i / 100)};
         world.add_body(b);
     }
