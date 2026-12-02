@@ -1,5 +1,7 @@
 add_library(phys
+    src/collision.cpp
     src/dynamics.cpp
+    src/sphere_box.cpp
     src/world.cpp)
 add_library(phys::phys ALIAS phys)
 
