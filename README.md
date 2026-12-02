@@ -5,7 +5,7 @@
 A real-time 3D rigid-body physics engine written from scratch in modern C++ (C++23), with an
 interactive sandbox for building scenes, launching objects and knocking things over.
 
-![Sandbox: a tower, a pyramid and a domino run, with the spawner panel](docs/images/sandbox.png)
+![Sandbox: an explosion scatters a pyramid and knocks a tower; resting dominoes are asleep (darker)](docs/images/sandbox.png)
 
 ## Features
 
@@ -16,6 +16,8 @@ interactive sandbox for building scenes, launching objects and knocking things o
 - **Contact solver**: sequential impulses with accumulated clamping, Coulomb friction,
   restitution and Baumgarte stabilization; stacks, pyramids and domino runs stay stable
 - **Ray casting** against spheres and rotated boxes (slab method)
+- **Explosions and impulses**: radial blasts with (1 - d/r)^2 falloff, applied at each body's
+  nearest surface so side blasts also make objects tumble; mass-correct (impulse / mass)
 - **Float or double precision**, chosen at configure time (`-DPHYS_DOUBLE_PRECISION=ON`);
   the math library is templated and tested in both
 - **Interactive sandbox** with a Dear ImGui panel: object presets, materials, live solver
@@ -56,15 +58,16 @@ cmake --preset release && cmake --build --preset release
 ./build/release/bench/phys_bench
 ```
 
-`sandbox --screenshot out.png` renders two seconds, saves a screenshot and exits.
+`sandbox --screenshot out.png [--blast]` renders two seconds, saves a screenshot and exits
+(`--blast` sets off an explosion just before the picture).
 `sandbox --stress N [--legacy-render]` times rendering N bodies (vsync off) and prints the result.
 
 ## Sandbox controls
 
 | Input | Action |
 |---|---|
-| Left click | Use the current tool (place / slingshot / grab) |
-| 1 / 2 / 3 | Place / Slingshot / Grab |
+| Left click | Use the current tool (place / slingshot / grab / explode) |
+| 1 / 2 / 3 / 4 | Place / Slingshot / Grab / Explode |
 | Right-drag | Orbit the camera |
 | Scroll | Zoom, or move a grabbed object nearer/farther |
 | Middle-drag | Pan |

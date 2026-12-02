@@ -22,6 +22,8 @@ constexpr Real kRayLength = 500;
 constexpr Real kGrabStiffness = 120;  // 1/s^2
 constexpr Real kGrabDamping = 15;     // 1/s
 
+constexpr float kBlastDuration = 0.6f;  // seconds a blast effect stays on screen
+
 }  // namespace
 
 std::optional<phys::Vec3> Tools::placement(const SpawnSettings& s) const {
@@ -107,7 +109,31 @@ void Tools::update(phys::World& world, const SpawnSettings& s, const Camera3D& c
                 if (released) grabbed_.reset();
             }
             break;
+
+        case Tool::Explode:
+            if (pressed && hover_) {
+                // Detonate just above the clicked surface, so a blast on the floor isn't
+                // half-buried in it.
+                detonate(world, hover_->point + hover_->normal * Real(0.2));
+            }
+            break;
     }
+
+    // Age the blast effects and drop the finished ones. std::erase_if (C++20) removes every
+    // element matching the predicate in one pass.
+    const float frame_time = GetFrameTime();
+    for (Blast& b : blasts_) b.age += frame_time;
+    std::erase_if(blasts_, [](const Blast& b) { return b.age > kBlastDuration; });
+}
+
+void Tools::detonate(phys::World& world, const phys::Vec3& center) {
+    phys::Explosion blast;
+    blast.center = center;
+    blast.radius = static_cast<Real>(explosion.radius);
+    blast.impulse = static_cast<Real>(explosion.impulse);
+    blast.lift = static_cast<Real>(explosion.lift);
+    phys::explode(world, blast);
+    blasts_.push_back({center, explosion.radius, 0.0f});
 }
 
 void Tools::apply_forces(phys::World& world) const {
@@ -178,6 +204,29 @@ void Tools::draw(const phys::World& world, const SpawnSettings& s) const {
                 DrawSphere(to_raylib(hover_->point), 0.08f, GOLD);  // "you can grab this"
             }
             break;
+
+        case Tool::Explode:
+            if (hover_) {
+                // Preview: the blast radius as a ring on the surface under the mouse.
+                const Vector3 p = to_raylib(hover_->point);
+                DrawCircle3D({p.x, p.y + 0.02f, p.z}, explosion.radius, {1, 0, 0}, 90.0f,
+                             Fade(RED, 0.6f));
+                DrawSphere(p, 0.12f, RED);
+            }
+            break;
+    }
+
+    // Blast effects, whatever tool is active (they finish playing after switching tools).
+    for (const Blast& b : blasts_) {
+        const float t = b.age / kBlastDuration;            // 0 -> 1 over the effect's life
+        const float grow = std::min(1.0f, b.age / 0.25f);  // shockwave reaches full size fast
+        const Vector3 c = to_raylib(b.center);
+        // Flash: a bright core that shrinks and fades.
+        if (t < 0.4f) DrawSphere(c, 1.2f * (1.0f - t / 0.4f), Fade(YELLOW, 0.9f * (1.0f - t)));
+        // Shockwave shell expanding to the blast radius.
+        DrawSphereWires(c, b.radius * grow, 10, 16, Fade(ORANGE, 1.0f - t));
+        // Ring racing out across the ground.
+        DrawCircle3D({c.x, 0.03f, c.z}, b.radius * grow, {1, 0, 0}, 90.0f, Fade(RED, 1.0f - t));
     }
 }
 

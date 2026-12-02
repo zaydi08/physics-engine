@@ -34,7 +34,7 @@ Color darker(Color c) {
 }  // namespace
 
 void draw_body(const phys::Body& body) {
-    const Color color = unpack_color(body.user_data);
+    const Color color = display_color(body);
     push_transform(body.position, body.orientation);
     std::visit(phys::Overloaded{
                    [&](const phys::Sphere& s) {

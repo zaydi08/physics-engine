@@ -39,12 +39,14 @@ int main(int argc, char** argv) {
     const char* screenshot_file = nullptr;
     int stress_bodies = 0;
     bool legacy_render = false;  // --legacy-render: one draw call per body, for comparison
+    bool demo_blast = false;     // --blast: detonate beside the tower (for screenshots)
     for (std::size_t i = 1; i < args.size(); ++i) {
         const std::string_view arg{args[i]};
         const bool has_value = i + 1 < args.size();
         if (arg == "--screenshot" && has_value) screenshot_file = args[i + 1];
         if (arg == "--stress" && has_value) stress_bodies = std::atoi(args[i + 1]);
         if (arg == "--legacy-render") legacy_render = true;
+        if (arg == "--blast") demo_blast = true;
     }
     const bool stress = stress_bodies > 0;
     int frame = 0;
@@ -95,6 +97,7 @@ int main(int argc, char** argv) {
             if (IsKeyPressed(KEY_ONE)) tools.tool = sandbox::Tool::Place;
             if (IsKeyPressed(KEY_TWO)) tools.tool = sandbox::Tool::Slingshot;
             if (IsKeyPressed(KEY_THREE)) tools.tool = sandbox::Tool::Grab;
+            if (IsKeyPressed(KEY_FOUR)) tools.tool = sandbox::Tool::Explode;
             if (IsKeyPressed(KEY_P)) app.paused = !app.paused;
             if (IsKeyPressed(KEY_N)) app.step_once = true;
             if (IsKeyPressed(KEY_C)) app.show_contacts = !app.show_contacts;
@@ -176,7 +179,12 @@ int main(int argc, char** argv) {
                 break;
             }
         }
-        if (screenshot_file != nullptr && frame == 120) {
+        // --blast with --screenshot: set off an explosion between the tower and the pyramid
+        // a moment before the picture, so the shockwave and flying debris are in shot.
+        if (demo_blast && frame == 100) {
+            tools.detonate(world, {-1, phys::Real(0.3), -3});
+        }
+        if (screenshot_file != nullptr && frame == (demo_blast ? 112 : 120)) {
             TakeScreenshot(screenshot_file);  // saved in the working directory
             break;
         }

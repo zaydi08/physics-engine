@@ -83,7 +83,7 @@ Matrix instance_transform(const phys::Body& body, Vector3 scale, float shape_fla
         MatrixMultiply(MatrixScale(scale.x, scale.y, scale.z), QuaternionToMatrix(q)),
         MatrixTranslate(static_cast<float>(body.position.x), static_cast<float>(body.position.y),
                         static_cast<float>(body.position.z)));
-    const Color c = unpack_color(body.user_data);
+    const Color c = display_color(body);
     m.m3 = static_cast<float>(c.r) / 255.0f;
     m.m7 = static_cast<float>(c.g) / 255.0f;
     m.m11 = static_cast<float>(c.b) / 255.0f;

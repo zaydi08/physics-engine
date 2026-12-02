@@ -219,4 +219,13 @@ Color unpack_color(std::uint64_t data) {
                  static_cast<unsigned char>(data >> 8), static_cast<unsigned char>(data)};
 }
 
+Color display_color(const phys::Body& body) {
+    const Color c = unpack_color(body.user_data);
+    if (body.awake || body.inverse_mass <= 0) return c;
+    // Asleep: darker and slightly bluish, so resting piles visibly "switch off".
+    return Color{static_cast<unsigned char>(c.r * 55 / 100),
+                 static_cast<unsigned char>(c.g * 55 / 100),
+                 static_cast<unsigned char>(std::min(255, c.b * 65 / 100 + 20)), c.a};
+}
+
 }  // namespace sandbox
