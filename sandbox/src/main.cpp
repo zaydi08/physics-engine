@@ -23,8 +23,8 @@ Vector3 to_raylib(const phys::Vec3& v) {
 
 /// Spawns a mix of boxes and balls, each spinning at a random rate around a random axis.
 void spawn_bodies(phys::World& world, std::mt19937& rng, int count) {
-    std::uniform_real_distribution<phys::Real> offset(-5, 5);
-    std::uniform_real_distribution<phys::Real> height(3, 10);
+    std::uniform_real_distribution<phys::Real> offset(-4, 4);
+    std::uniform_real_distribution<phys::Real> height(2, 7);
     std::uniform_real_distribution<phys::Real> size(phys::Real(0.3), phys::Real(1.0));
     std::uniform_real_distribution<phys::Real> spin(-4, 4);
     std::uniform_int_distribution<int> coin(0, 2);
@@ -40,8 +40,24 @@ void spawn_bodies(phys::World& world, std::mt19937& rng, int count) {
             body = phys::make_body(box, 1, position);
         }
         body.angular_velocity = {spin(rng), spin(rng), spin(rng)};
+        // Drift toward the middle so bodies run into each other and contacts show up.
+        // (They still pass THROUGH each other: responding to contacts is Milestone 4.)
+        body.velocity = (phys::Vec3{0, 4, 0} - position) * phys::Real(0.35);
         body.restitution = phys::Real(0.5);
         world.add_body(body);
+    }
+}
+
+/// Draws each contact as a red dot with a line along the contact normal (the direction that
+/// would push the second body out of the first).
+void draw_contacts(const phys::World& world) {
+    for (const phys::Manifold& m : world.contacts()) {
+        const Vector3 n = to_raylib(m.normal);
+        for (const phys::Contact& c : m.points()) {
+            const Vector3 p = to_raylib(c.point);
+            DrawSphere(p, 0.07f, RED);
+            DrawLine3D(p, {p.x + n.x * 0.6f, p.y + n.y * 0.6f, p.z + n.z * 0.6f}, RED);
+        }
     }
 }
 
@@ -99,6 +115,7 @@ int main() {
     bool paused = false;
     bool orbit = true;
     bool gravity_on = false;
+    bool show_contacts = true;
 
     while (!WindowShouldClose()) {
         // ---- Input ----
@@ -106,6 +123,7 @@ int main() {
         if (IsKeyPressed(KEY_R)) world.clear();
         if (IsKeyPressed(KEY_P)) paused = !paused;
         if (IsKeyPressed(KEY_O)) orbit = !orbit;
+        if (IsKeyPressed(KEY_C)) show_contacts = !show_contacts;
         if (IsKeyPressed(KEY_G)) {
             gravity_on = !gravity_on;
             world.settings().gravity =
@@ -125,6 +143,9 @@ int main() {
             if (steps == kMaxStepsPerFrame) accumulator = 0;
         }
 
+        // Collision detection once per frame, on the final positions we are about to draw.
+        world.detect_contacts();
+
         // ---- Render ----
         BeginDrawing();
         ClearBackground(RAYWHITE);
@@ -135,13 +156,16 @@ int main() {
         for (const phys::Body& b : world.bodies()) {
             draw_body(b);
         }
+        if (show_contacts) draw_contacts(world);
         EndMode3D();
 
         DrawFPS(10, 10);
-        DrawText(TextFormat("Bodies: %d   Gravity: %s", static_cast<int>(world.bodies().size()),
-                            gravity_on ? "on" : "off"),
+        DrawText(TextFormat("Bodies: %d   Contacts: %d   Gravity: %s",
+                            static_cast<int>(world.bodies().size()),
+                            static_cast<int>(world.contacts().size()), gravity_on ? "on" : "off"),
                  10, 35, 20, DARKGRAY);
-        DrawText("SPACE spawn  R reset  P pause  O orbit camera  G gravity", 10, 60, 20, DARKGRAY);
+        DrawText("SPACE spawn  R reset  P pause  O orbit  G gravity  C contacts", 10, 60, 20,
+                 DARKGRAY);
         if (paused) DrawText("PAUSED", 10, 85, 20, RED);
         EndDrawing();
     }

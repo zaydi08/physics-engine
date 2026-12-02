@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "phys/aabb.hpp"
+#include "phys/collision.hpp"
 #include "phys/dynamics.hpp"
 
 namespace phys {
@@ -70,6 +72,29 @@ void World::step(Real dt) {
             b.position.y += penetration;
             if (b.velocity.y < Real(0)) {
                 b.velocity.y = -b.velocity.y * b.restitution;
+            }
+        }
+    }
+}
+
+void World::detect_contacts() {
+    contacts_.clear();
+    const auto count = static_cast<BodyId>(bodies_.size());
+    for (BodyId i = 0; i < count; ++i) {
+        for (BodyId j = i + 1; j < count; ++j) {
+            const Body& a = bodies_[i];
+            const Body& b = bodies_[j];
+            if (a.inverse_mass <= Real(0) && b.inverse_mass <= Real(0)) {
+                continue;  // two static bodies never need to be resolved
+            }
+            // Cheap test first: if the bounding boxes don't even overlap, skip the real test.
+            if (!overlaps(aabb_of(a), aabb_of(b))) {
+                continue;
+            }
+            if (std::optional<Manifold> m = collide(a, b)) {
+                m->a = i;
+                m->b = j;
+                contacts_.push_back(*m);
             }
         }
     }

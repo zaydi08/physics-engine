@@ -5,6 +5,7 @@
 
 #include "phys/body.hpp"
 #include "phys/config.hpp"
+#include "phys/contact.hpp"
 #include "phys/math/vec3.hpp"
 
 namespace phys {
@@ -20,10 +21,21 @@ public:
     explicit World(const Settings& settings) : settings_{settings} {}
 
     BodyId add_body(const Body& body);
-    void clear() noexcept { bodies_.clear(); }
+    void clear() noexcept {
+        bodies_.clear();
+        contacts_.clear();
+    }
 
     /// Advances the simulation by `dt` seconds. Call with a fixed timestep.
     void step(Real dt);
+
+    /// Finds every touching pair of bodies and stores their contacts (see contacts()).
+    /// Checks all pairs, O(n^2), with the cheap AABB test first. That's fine for hundreds of
+    /// bodies; Milestone 5 replaces it with a broad phase. Nothing is DONE with the contacts
+    /// yet (bodies still pass through each other); the solver arrives in Milestone 4.
+    void detect_contacts();
+
+    [[nodiscard]] std::span<const Manifold> contacts() const noexcept { return contacts_; }
 
     [[nodiscard]] std::span<const Body> bodies() const noexcept { return bodies_; }
     [[nodiscard]] Body& body(BodyId id) { return bodies_.at(id); }
@@ -34,6 +46,7 @@ public:
 private:
     Settings settings_{};
     std::vector<Body> bodies_;
+    std::vector<Manifold> contacts_;
 };
 
 }  // namespace phys
