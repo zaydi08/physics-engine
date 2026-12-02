@@ -55,24 +55,24 @@ TEMPLATE_TEST_CASE("Mat3 default is the identity", "[math][mat3]", float, double
 }
 
 // ---------------------------------------------------------------------------
-//  YOUR TESTS: hidden by [.todo]. Delete "[.todo]" from one to turn it on.
+//  YOUR TESTS: hidden by . Delete "" from one to turn it on.
 // ---------------------------------------------------------------------------
 
-TEMPLATE_TEST_CASE("#1 transpose swaps rows and columns", "[math][mat3][.todo]", float, double) {
+TEMPLATE_TEST_CASE("#1 transpose swaps rows and columns", "[math][mat3]", float, double) {
     using T = TestType;
     const Mat3T<T> t = phys::transpose(sample<T>());
     check_mat(t, Mat3T<T>{{{1, 0, 5}, {2, 1, 6}, {3, 4, 0}}});
     check_mat(phys::transpose(t), sample<T>());  // transposing twice gets the original back
 }
 
-TEMPLATE_TEST_CASE("#2 matrix times vector", "[math][mat3][.todo]", float, double) {
+TEMPLATE_TEST_CASE("#2 matrix times vector", "[math][mat3]", float, double) {
     using T = TestType;
     check_vec(sample<T>() * Vec3T<T>{1, 1, 1}, Vec3T<T>{6, 5, 11});
     check_vec(sample<T>() * Vec3T<T>{1, 0, 0}, Vec3T<T>{1, 0, 5});  // = first column
     check_vec(Mat3T<T>::identity() * Vec3T<T>{7, -8, 9}, Vec3T<T>{7, -8, 9});
 }
 
-TEMPLATE_TEST_CASE("#3 matrix times matrix", "[math][mat3][.todo]", float, double) {
+TEMPLATE_TEST_CASE("#3 matrix times matrix", "[math][mat3]", float, double) {
     using T = TestType;
     const Mat3T<T> a = sample<T>();
     const Mat3T<T> b{{{0, 1, 0}, {1, 0, 0}, {0, 0, 2}}};  // swaps x and y, doubles z
@@ -87,7 +87,7 @@ TEMPLATE_TEST_CASE("#3 matrix times matrix", "[math][mat3][.todo]", float, doubl
     check_vec((a * b) * v, a * (b * v));
 }
 
-TEMPLATE_TEST_CASE("#4 determinant", "[math][mat3][.todo]", float, double) {
+TEMPLATE_TEST_CASE("#4 determinant", "[math][mat3]", float, double) {
     using T = TestType;
     CHECK_THAT(phys::determinant(Mat3T<T>::identity()), WithinAbs(1.0, kEps));
     CHECK_THAT(phys::determinant(sample<T>()), WithinAbs(1.0, kEps));
@@ -99,7 +99,7 @@ TEMPLATE_TEST_CASE("#4 determinant", "[math][mat3][.todo]", float, double) {
                WithinAbs(6.0, kEps));
 }
 
-TEMPLATE_TEST_CASE("#5 inverse", "[math][mat3][.todo]", float, double) {
+TEMPLATE_TEST_CASE("#5 inverse", "[math][mat3]", float, double) {
     using T = TestType;
     const auto inv = phys::inverse(sample<T>());
     REQUIRE(inv.has_value());  // an inverse exists
@@ -110,7 +110,7 @@ TEMPLATE_TEST_CASE("#5 inverse", "[math][mat3][.todo]", float, double) {
     CHECK_FALSE(phys::inverse(Mat3T<T>{{{1, 2, 3}, {1, 2, 3}, {4, 5, 6}}}).has_value());
 }
 
-TEMPLATE_TEST_CASE("#6 quaternion to rotation matrix", "[math][mat3][.todo]", float, double) {
+TEMPLATE_TEST_CASE("#6 quaternion to rotation matrix", "[math][mat3]", float, double) {
     using T = TestType;
     check_mat(phys::to_matrix(QuatT<T>::identity()), Mat3T<T>::identity());
 
