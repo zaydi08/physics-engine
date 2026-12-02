@@ -161,6 +161,9 @@ void world_section(AppState& app, phys::World& world, OrbitCamera& orbit) {
     if (ImGui::SliderInt("Threads", &threads, 0, cores, threads == 0 ? "all cores" : "%d")) {
         world.settings().threads = static_cast<unsigned>(threads);
     }
+    ImGui::SetItemTooltip(
+        "Handing work to other cores costs time too, so the engine only splits up big\n"
+        "scenes. Try it with a stress test of 2000+ bodies; small scenes won't change.");
     float baumgarte = static_cast<float>(solver.baumgarte);
     if (ImGui::SliderFloat("Baumgarte", &baumgarte, 0.0f, 1.0f)) {
         solver.baumgarte = static_cast<phys::Real>(baumgarte);
