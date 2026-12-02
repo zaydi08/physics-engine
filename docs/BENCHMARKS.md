@@ -52,6 +52,20 @@ starting first shipped at 6 iterations (3.9 ms) and was raised to 8 after x86 CI
 Below roughly 1000 broad-phase pairs or 2048 contact points, steps stay single-threaded
 on purpose: handing work to the pool costs ~10-50 µs (`World::Settings::parallel`).
 
+## Explosions (PR #10)
+
+`explode()` is called once per click, not per step. Measured on a sleeping RestingGrid,
+single-threaded, one blast of the default radius (6 m) hitting ~60 boxes:
+
+| Bodies | Step while asleep | `explode()` | First step after | Avg step over the next 1 s |
+|---|---|---|---|---|
+| 2048 | 31 µs | 14 µs | 0.25 ms | 0.70 ms |
+| 8192 | 130 µs | 52 µs | 0.52 ms | 0.30 ms |
+
+`explode()` scans every body's AABB (O(n)). At under 1% of a 120 Hz frame that's fine for
+clicks. If it ever runs every frame, a bounding-sphere distance check before `aabb_of` would
+skip the rotation-matrix work for bodies far from the blast.
+
 ## Known limits
 
 - One big island (Pile) solves on a single thread; only detection is parallel.
