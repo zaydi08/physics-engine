@@ -16,6 +16,8 @@ BodyId World::add_body(const Body& body) {
     bodies_.push_back(body);
     wake(bodies_.back());  // new bodies start awake
     sleep_group_.push_back(0);
+    aabbs_.emplace_back();
+    aabb_dirty_.push_back(1);
     return id;
 }
 
@@ -166,6 +168,29 @@ void World::update_sleep(Real dt) {
         b.velocity = {};  // a sleeper is exactly still, so waking starts from rest
         b.angular_velocity = {};
         sleep_group_[i] = group_of_root_[root];
+        aabb_dirty_[i] = 1;  // it moved after its box was last computed: refresh it once
+    }
+}
+
+void World::wake_listed_groups() {
+    if (groups_to_wake_.empty()) return;
+    // Rare event, so a simple O(n) pass is fine: wake every body in any listed group.
+    std::ranges::sort(groups_to_wake_);
+    for (std::size_t i = 0; i < bodies_.size(); ++i) {
+        Body& b = bodies_[i];
+        if (!b.awake && std::ranges::binary_search(groups_to_wake_, sleep_group_[i])) {
+            wake(b);
+        }
+    }
+    groups_to_wake_.clear();
+}
+
+void World::wake_sleepers_overlapping(const AABB& box) {
+    for (std::size_t i = 0; i < bodies_.size(); ++i) {
+        const Body& b = bodies_[i];
+        if (b.inverse_mass > Real(0) && !b.awake && overlaps(box, aabbs_[i])) {
+            groups_to_wake_.push_back(sleep_group_[i]);
+        }
     }
 }
 
@@ -181,48 +206,60 @@ bool World::wake_touched_sleepers() {
         }
     }
     if (groups_to_wake_.empty()) return false;
-
-    // Rare event, so a simple O(n) pass is fine: wake every body in any listed group.
-    std::ranges::sort(groups_to_wake_);
-    for (std::size_t i = 0; i < bodies_.size(); ++i) {
-        Body& b = bodies_[i];
-        if (!b.awake && std::ranges::binary_search(groups_to_wake_, sleep_group_[i])) {
-            wake(b);
-        }
-    }
+    wake_listed_groups();
     return true;
 }
 
 void World::detect_contacts() {
     contacts_.clear();
-
-    // Bounding boxes ONCE per body, up front: O(n) work. The old version called aabb_of
-    // inside the pair loop, rebuilding each box's rotation matrix for every pair it was in,
-    // i.e. n^2 times. Profiling showed that was most of the step time at 2048 bodies.
     ThreadPool* const threads = pool();
-    aabbs_.resize(bodies_.size());
-    parallel_for_if(threads, bodies_.size(), settings_.parallel.bodies, kBodyGrain,
+    const std::size_t n = bodies_.size();
+
+    // --- Bounding boxes: recompute only the ones that can have changed ---
+    // A static body that was moved through body(id) is special: sleepers resting on it (or
+    // that it was moved into) would never notice, since sleepers only wake when an AWAKE
+    // body touches them. So wake whatever overlaps its old box, and its new box below.
+    bool inactive_moved = false;
+    groups_to_wake_.clear();
+    for (std::size_t i = 0; i < n; ++i) {
+        if (aabb_dirty_[i] != 0 && bodies_[i].inverse_mass <= Real(0)) {
+            wake_sleepers_overlapping(aabbs_[i]);  // old box (zero-size if new: harmless)
+            inactive_moved = true;
+        }
+    }
+    // WHY std::vector<std::uint8_t> and not std::vector<bool>: vector<bool> packs 8 flags
+    // into each byte, so two threads writing neighbouring flags would write the SAME byte,
+    // a data race. Separate bytes are safe to write from different threads.
+    parallel_for_if(threads, n, settings_.parallel.bodies, kBodyGrain,
                     [&](std::size_t begin, std::size_t end) {
                         for (std::size_t i = begin; i < end; ++i) {
-                            aabbs_[i] = aabb_of(bodies_[i]);
+                            const Body& b = bodies_[i];
+                            if (aabb_dirty_[i] != 0 || (b.inverse_mass > Real(0) && b.awake)) {
+                                aabbs_[i] = aabb_of(b);
+                            }
                         }
                     });
-
-    // Broad phase: only pairs whose boxes overlap, sorted by (a, b) so the contact order
-    // matches the old all-pairs loop exactly.
-    broad_phase_.find_pairs(aabbs_, bodies_, pairs_);
-
-    // Sleeping: anything awake whose box overlaps a sleeper wakes the sleeper's whole group
-    // (before the exact tests, so the woken bodies get their contacts THIS step). Then drop
-    // every pair with no awake dynamic body: sleeper-sleeper and sleeper-static pairs are
-    // what sleeping saves us from testing.
-    while (wake_touched_sleepers()) {
-        // repeat: a woken group may overlap another sleeping group
+    for (std::size_t i = 0; i < n; ++i) {
+        if (aabb_dirty_[i] != 0 && bodies_[i].inverse_mass <= Real(0)) {
+            wake_sleepers_overlapping(aabbs_[i]);  // new box
+        }
     }
-    const auto active = [this](BodyId id) {
-        return bodies_[id].inverse_mass > Real(0) && bodies_[id].awake;
-    };
-    std::erase_if(pairs_, [&](const BodyPair& p) { return !active(p.a) && !active(p.b); });
+    wake_listed_groups();
+    std::ranges::fill(aabb_dirty_, std::uint8_t{0});
+
+    // --- Broad phase (+ waking) ---
+    // Anything awake whose box overlaps a sleeper wakes the sleeper's whole group BEFORE the
+    // exact tests, so the woken bodies get their contacts this step. A woken group may
+    // overlap more sleepers, so repeat until nothing new wakes (usually 0 or 1 extra pass).
+    for (;;) {
+        active_.resize(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            active_[i] = bodies_[i].inverse_mass > Real(0) && bodies_[i].awake ? 1 : 0;
+        }
+        broad_phase_.find_pairs(aabbs_, active_, inactive_moved, pairs_);
+        inactive_moved = false;
+        if (!wake_touched_sleepers()) break;
+    }
 
     // Narrow phase: the exact (expensive) shape test, only for those candidates. Each pair
     // writes into ITS OWN slot, so threads never touch the same memory; then one pass keeps
