@@ -93,4 +93,7 @@ void build_grid(phys::World& world, int count);
 [[nodiscard]] std::uint64_t pack_color(Color c);
 [[nodiscard]] Color unpack_color(std::uint64_t data);
 
+/// The color to draw a body in: its stored color, darker while it is asleep.
+[[nodiscard]] Color display_color(const phys::Body& body);
+
 }  // namespace sandbox

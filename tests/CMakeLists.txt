@@ -3,6 +3,7 @@ add_executable(phys_tests
     test_broad_phase.cpp
     test_collision.cpp
     test_dynamics.cpp
+    test_forces.cpp
     test_inertia.cpp
     test_mat3.cpp
     test_quat.cpp

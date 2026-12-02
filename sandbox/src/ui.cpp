@@ -70,8 +70,9 @@ void tool_section(SpawnSettings& s, Tools& tools) {
     ImGui::RadioButton("Place (1)", &tool, 0);
     ImGui::SameLine();
     ImGui::RadioButton("Slingshot (2)", &tool, 1);
+    ImGui::RadioButton("Grab (3)", &tool, 2);  // second row: four buttons don't fit in one
     ImGui::SameLine();
-    ImGui::RadioButton("Grab (3)", &tool, 2);
+    ImGui::RadioButton("Explode (4)", &tool, 3);
     if (tool != static_cast<int>(tools.tool)) {
         tools.release();
         tools.tool = static_cast<Tool>(tool);
@@ -93,6 +94,15 @@ void tool_section(SpawnSettings& s, Tools& tools) {
         case Tool::Grab:
             ImGui::TextWrapped(
                 "Click and hold an object to pick it up. Scroll to move it nearer or farther.");
+            break;
+        case Tool::Explode:
+            ImGui::TextWrapped(
+                "Click anywhere to detonate. The red ring shows the blast radius. Heavier "
+                "objects fly less far; a blast beside an object also sets it spinning.");
+            ImGui::SliderFloat("Radius (m)", &tools.explosion.radius, 1.0f, 20.0f);
+            ImGui::SliderFloat("Strength (N*s)", &tools.explosion.impulse, 5.0f, 1000.0f, "%.0f",
+                               ImGuiSliderFlags_Logarithmic);
+            ImGui::SliderFloat("Upward lift", &tools.explosion.lift, 0.0f, 1.5f);
             break;
     }
 }
@@ -144,6 +154,14 @@ void world_section(AppState& app, phys::World& world, OrbitCamera& orbit) {
     ImGui::SetItemTooltip(
         "On: one GPU draw call per shape type, with lighting.\nOff: one call per body (the old "
         "way). Compare the FPS with a stress test.");
+    bool sleeping = world.settings().sleep.enabled;
+    if (ImGui::Checkbox("Sleeping", &sleeping)) {
+        world.settings().sleep.enabled = sleeping;
+        if (!sleeping) world.wake_all();
+    }
+    ImGui::SetItemTooltip(
+        "Bodies that stay still for half a second stop being simulated until something\n"
+        "touches them. Sleeping bodies are drawn darker. Big piles get much cheaper.");
 
     // Live solver tuning: watch what happens to a tall tower as you change these.
     phys::SolverSettings& solver = world.settings().solver;
@@ -176,11 +194,25 @@ void world_section(AppState& app, phys::World& world, OrbitCamera& orbit) {
     if (ImGui::SliderFloat("Bounce threshold (m/s)", &threshold, 0.0f, 5.0f)) {
         solver.restitution_threshold = static_cast<phys::Real>(threshold);
     }
+    float tolerance = static_cast<float>(solver.convergence_tolerance);
+    if (ImGui::SliderFloat("Early-stop tolerance", &tolerance, 0.0f, 0.01f, "%.5f",
+                           ImGuiSliderFlags_Logarithmic)) {
+        solver.convergence_tolerance = static_cast<phys::Real>(tolerance);
+    }
+    ImGui::SetItemTooltip(
+        "The solver stops its passes early once contacts change by less than this.\n"
+        "0 = always run every iteration.");
     if (ImGui::Button("Restore solver defaults")) solver = phys::SolverSettings{};
 
-    world.settings().gravity =
+    // Sleeping bodies ignore setting changes, so wake everything when gravity changes, or
+    // a sleeping tower would hang in mid-air after gravity is switched back on.
+    const phys::Vec3 gravity =
         app.gravity_on ? phys::Vec3{0, -static_cast<phys::Real>(app.gravity_strength), 0}
                        : phys::Vec3{};
+    if (!(gravity == world.settings().gravity)) {
+        world.settings().gravity = gravity;
+        world.wake_all();
+    }
 }
 
 }  // namespace
@@ -191,8 +223,13 @@ void draw_panel(AppState& app, SpawnSettings& settings, Tools& tools, phys::Worl
     ImGui::SetNextWindowSize({360, 0}, ImGuiCond_FirstUseEver);
     ImGui::Begin("Physics Sandbox");
 
-    ImGui::Text("%d FPS   %d bodies   %d contacts", GetFPS(),
-                static_cast<int>(world.bodies().size()), static_cast<int>(world.contacts().size()));
+    int asleep = 0;
+    for (const phys::Body& b : world.bodies()) {
+        if (!b.awake && b.inverse_mass > 0) ++asleep;
+    }
+    ImGui::Text("%d FPS   %d bodies (%d asleep)   %d contacts", GetFPS(),
+                static_cast<int>(world.bodies().size()), asleep,
+                static_cast<int>(world.contacts().size()));
     ImGui::Text("physics: %.2f ms/step   x%d steps/frame", static_cast<double>(app.step_ms),
                 app.steps_last_frame);
 
@@ -206,7 +243,7 @@ void draw_panel(AppState& app, SpawnSettings& settings, Tools& tools, phys::Worl
         ImGui::BulletText("Right-drag: orbit camera");
         ImGui::BulletText("Scroll: zoom (or move a grabbed object)");
         ImGui::BulletText("Middle-drag: pan");
-        ImGui::BulletText("1 / 2 / 3: Place / Slingshot / Grab");
+        ImGui::BulletText("1 / 2 / 3 / 4: Place / Slingshot / Grab / Explode");
         ImGui::BulletText("P pause, N step, C contacts, R reset");
     }
     ImGui::End();
