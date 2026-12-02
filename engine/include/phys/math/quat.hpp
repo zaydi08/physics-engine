@@ -72,22 +72,21 @@ template <std::floating_point T>
 /// TODO(you) #1: Conjugate: (w, -x, -y, -z). For a unit quaternion this is the INVERSE
 /// rotation, so q * conjugate(q) == identity. Should be constexpr.
 template <std::floating_point T>
-[[nodiscard]] constexpr QuatT<T> conjugate([[maybe_unused]] const QuatT<T>& q) noexcept {
-    return {};  // TODO
+[[nodiscard]] constexpr QuatT<T> conjugate(const QuatT<T>& q) noexcept {
+    return {q.w, -q.x, -q.y, -q.z};
 }
 
 /// TODO(you) #2: Length (norm): sqrt(w^2 + x^2 + y^2 + z^2).
 template <std::floating_point T>
-[[nodiscard]] T length([[maybe_unused]] const QuatT<T>& q) noexcept {
-    return T(0);  // TODO
+[[nodiscard]] T length(const QuatT<T>& q) noexcept {
+    return std::sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z);
 }
 
-/// TODO(you) #3: Scale q to unit length. Floating-point error makes quaternions drift away
-/// from length 1 every frame, so the engine renormalizes them constantly.
-/// Edge case: if the length is ~0, return identity (look at how normalized(Vec3T) handles it).
 template <std::floating_point T>
-[[nodiscard]] QuatT<T> normalized([[maybe_unused]] const QuatT<T>& q) noexcept {
-    return {};  // TODO
+[[nodiscard]] QuatT<T> normalized(const QuatT<T>& q) noexcept {
+    const T len = length(q);
+    return len > T(1e-8) ? QuatT<T>{q.w / len, q.x / len, q.y / len, q.z / len}
+                         : QuatT<T>::identity();
 }
 
 /// TODO(you) #4: Rotate vector v by unit quaternion q.
@@ -96,9 +95,11 @@ template <std::floating_point T>
 /// Stretch: the faster form is  v + 2w(u x v) + 2 u x (u x v)  where u = (q.x, q.y, q.z).
 /// Implement the textbook version first, then the fast one, and keep the tests green.
 template <std::floating_point T>
-[[nodiscard]] constexpr Vec3T<T> rotate([[maybe_unused]] const QuatT<T>& q,
-                                        [[maybe_unused]] const Vec3T<T>& v) noexcept {
-    return {};  // TODO
+[[nodiscard]] constexpr Vec3T<T> rotate(const QuatT<T>& q, const Vec3T<T>& v) noexcept {
+    const QuatT<T> p{0, v.x, v.y, v.z};
+    const QuatT<T> q_conj = conjugate(q);
+    const QuatT<T> rotated = q * p * q_conj;
+    return {rotated.x, rotated.y, rotated.z};
 }
 
 /// TODO(you) #5: Advance orientation q by angular velocity `omega` (radians/second, world
@@ -108,10 +109,12 @@ template <std::floating_point T>
 /// Hint: you may want to add operator+ and scalar operator* for QuatT first
 /// (copy the pattern used for Vec3T in vec3.hpp).
 template <std::floating_point T>
-[[nodiscard]] QuatT<T> integrate([[maybe_unused]] const QuatT<T>& q,
-                                 [[maybe_unused]] const Vec3T<T>& omega,
-                                 [[maybe_unused]] std::type_identity_t<T> dt) noexcept {
-    return {};  // TODO
+[[nodiscard]] QuatT<T> integrate(const QuatT<T>& q, const Vec3T<T>& omega,
+                                 std::type_identity_t<T> dt) noexcept {
+    const QuatT<T> omega_quat{0, omega.x, omega.y, omega.z};
+    const QuatT<T> delta_q = omega_quat * q;
+    return normalized(QuatT<T>{q.w + (dt / T(2)) * delta_q.w, q.x + (dt / T(2)) * delta_q.x,
+                               q.y + (dt / T(2)) * delta_q.y, q.z + (dt / T(2)) * delta_q.z});
 }
 
 }  // namespace phys

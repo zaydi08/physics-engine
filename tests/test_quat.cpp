@@ -65,29 +65,27 @@ TEMPLATE_TEST_CASE("Quat multiplication is not commutative", "[math][quat]", flo
 //  See them all with:  ./build/debug/tests/phys_tests "[.todo]"
 // ---------------------------------------------------------------------------
 
-TEMPLATE_TEST_CASE("#1 conjugate undoes a rotation", "[math][quat][.todo]", float, double) {
+TEMPLATE_TEST_CASE("#1 conjugate undoes a rotation", "[math][quat]", float, double) {
     using T = TestType;
     const QuatT<T> q = phys::from_axis_angle(Vec3T<T>{1, 1, 0}, T(1.2));
     check_quat(q * phys::conjugate(q), QuatT<T>::identity());
     check_quat(phys::conjugate(q), phys::from_axis_angle(Vec3T<T>{1, 1, 0}, T(-1.2)));
 }
 
-TEMPLATE_TEST_CASE("#2 length of a rotation quaternion is 1", "[math][quat][.todo]", float,
-                   double) {
+TEMPLATE_TEST_CASE("#2 length of a rotation quaternion is 1", "[math][quat]", float, double) {
     using T = TestType;
     CHECK_THAT(phys::length(QuatT<T>{1, 2, 2, 4}), WithinAbs(5.0, kEps));
     CHECK_THAT(phys::length(phys::from_axis_angle(Vec3T<T>{3, -1, 2}, T(2.5))),
                WithinAbs(1.0, kEps));
 }
 
-TEMPLATE_TEST_CASE("#3 normalized quaternion has unit length", "[math][quat][.todo]", float,
-                   double) {
+TEMPLATE_TEST_CASE("#3 normalized quaternion has unit length", "[math][quat]", float, double) {
     using T = TestType;
     CHECK_THAT(phys::length(phys::normalized(QuatT<T>{1, 2, 2, 4})), WithinAbs(1.0, kEps));
     check_quat(phys::normalized(QuatT<T>{0, 0, 0, 0}), QuatT<T>::identity());
 }
 
-TEMPLATE_TEST_CASE("#4 rotate turns vectors correctly", "[math][quat][.todo]", float, double) {
+TEMPLATE_TEST_CASE("#4 rotate turns vectors correctly", "[math][quat]", float, double) {
     using T = TestType;
     constexpr T half_pi = std::numbers::pi_v<T> / 2;
     const QuatT<T> about_z = phys::from_axis_angle(Vec3T<T>{0, 0, 1}, half_pi);
@@ -106,7 +104,7 @@ TEMPLATE_TEST_CASE("#4 rotate turns vectors correctly", "[math][quat][.todo]", f
     check_vec(phys::rotate(a * b, v), phys::rotate(a, phys::rotate(b, v)));
 }
 
-TEMPLATE_TEST_CASE("#5 integrating angular velocity spins the body", "[math][quat][.todo]", float,
+TEMPLATE_TEST_CASE("#5 integrating angular velocity spins the body", "[math][quat]", float,
                    double) {
     using T = TestType;
     // Spin at pi/2 rad/s about Z for 1 second (120 steps) => a 90 degree turn.
