@@ -38,6 +38,11 @@ struct Body {
     Real inverse_mass{Real(1)};   ///< 0 means static (infinite mass, never moves).
     Real restitution{Real(0.5)};  ///< Bounciness: 0 = no bounce, 1 = perfectly elastic.
     Real friction{Real(0.5)};     ///< Coulomb friction coefficient: 0 = ice, ~1 = rubber.
+
+    /// Free for the application to use; the engine never reads it. Real engines provide the
+    /// same hook (Box2D's userData, Jolt's SetUserData) so apps can link a body to their own
+    /// data, e.g. a color, a game entity id, or a sound to play on impact.
+    std::uint64_t user_data{0};
 };
 
 /// WHY store INVERSE mass: the physics always divides by mass (a = F / m), and static

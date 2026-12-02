@@ -11,6 +11,7 @@
 #include "phys/config.hpp"
 #include "phys/contact.hpp"
 #include "phys/math/vec3.hpp"
+#include "phys/raycast.hpp"
 #include "phys/solver.hpp"
 #include "phys/thread_pool.hpp"
 
@@ -55,6 +56,12 @@ public:
 
     /// The contacts found during the most recent step().
     [[nodiscard]] std::span<const Manifold> contacts() const noexcept { return contacts_; }
+
+    /// The closest body hit by the ray `origin + t * direction` (unit direction) within
+    /// max_distance, or std::nullopt. Tests every body: fine for interactive use (a few
+    /// rays per frame); the Milestone 5 broad phase can speed it up later.
+    [[nodiscard]] std::optional<RayHit> raycast(const Vec3& origin, const Vec3& direction,
+                                                Real max_distance) const;
 
     [[nodiscard]] std::span<const Body> bodies() const noexcept { return bodies_; }
     [[nodiscard]] Body& body(BodyId id) { return bodies_.at(id); }

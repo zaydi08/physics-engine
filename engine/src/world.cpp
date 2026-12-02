@@ -89,6 +89,21 @@ void World::step(Real dt) {
     });
 }
 
+std::optional<RayHit> World::raycast(const Vec3& origin, const Vec3& direction,
+                                     Real max_distance) const {
+    std::optional<RayHit> closest;
+    const auto count = static_cast<BodyId>(bodies_.size());
+    for (BodyId i = 0; i < count; ++i) {
+        // Shrinking max_distance to the best hit so far lets later bodies reject early.
+        const Real limit = closest ? closest->distance : max_distance;
+        if (std::optional<RayHit> hit = raycast_body(bodies_[i], origin, direction, limit)) {
+            hit->body = i;
+            closest = hit;
+        }
+    }
+    return closest;
+}
+
 void World::detect_contacts() {
     contacts_.clear();
 
