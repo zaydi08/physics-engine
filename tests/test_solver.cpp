@@ -137,12 +137,30 @@ TEST_CASE("Solver: a short stack of boxes stays standing", "[solver]") {
 
     const phys::Body& t = world.body(top);
     CHECK_THAT(t.position.y, WithinAbs(Real(kBoxes) - Real(0.5), 0.1));  // still on top
-    // Didn't topple. Without warm starting the solver never fully converges in 10
-    // iterations, so the stack creeps sideways a few centimetres over 5 s (measured: ~7.6 cm).
-    // Warm starting (the next step) should shrink this to millimetres; tighten it then.
-    CHECK(std::abs(t.position.x) < Real(0.15));
-    CHECK(std::abs(t.position.z) < Real(0.15));
-    CHECK(phys::length(t.velocity) < Real(0.1));  // at rest
+    // Didn't topple or creep. Before warm starting this drifted ~7.6 cm in 5 s; with it,
+    // ~1-2 mm (measured).
+    CHECK(std::abs(t.position.x) < Real(0.01));
+    CHECK(std::abs(t.position.z) < Real(0.01));
+    CHECK(phys::length(t.velocity) < Real(0.01));  // at rest
+}
+
+TEST_CASE("Solver: warm starting keeps a tall stack standing", "[solver]") {
+    // Eight boxes is too tall for the default iterations WITHOUT warm starting (it topples);
+    // with it, the stack stands.
+    phys::World world;
+    add_floor(world);
+    phys::BodyId top = 0;
+    for (int i = 0; i < 8; ++i) {
+        const Real y = Real(0.5) + static_cast<Real>(i) * Real(1.01);
+        top = world.add_body(
+            phys::make_body(phys::Box{{Real(0.5), Real(0.5), Real(0.5)}}, 1, {0, y, 0}));
+    }
+
+    run(world, 5);
+
+    const phys::Body& t = world.body(top);
+    CHECK_THAT(t.position.y, WithinAbs(7.5, 0.1));
+    CHECK(std::hypot(t.position.x, t.position.z) < Real(0.05));
 }
 
 TEST_CASE("Solver: a box tipped on its edge falls flat", "[solver]") {

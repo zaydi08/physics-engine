@@ -1,4 +1,5 @@
 #include <cmath>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -55,4 +56,38 @@ TEST_CASE("Static bodies never move", "[world]") {
     run(world, 1);
 
     CHECK(world.body(id).position == wall.position);
+}
+
+TEST_CASE("Multithreaded step gives bit-identical results to single-threaded", "[world]") {
+    // Islands are solved on different threads, but each island keeps its contact order, so
+    // the answer must not depend on the thread count AT ALL: compare with ==, not tolerance.
+    const auto simulate = [](unsigned threads) {
+        phys::World world;
+        world.settings().threads = threads;
+        world.add_body(
+            phys::make_body(phys::Box{{50, phys::Real(0.5), 50}}, 0, {0, phys::Real(-0.5), 0}));
+        // Several towers and loose spheres: many islands, some touching each other.
+        for (int t = 0; t < 12; ++t) {
+            for (int i = 0; i < 5; ++i) {
+                const auto x = static_cast<phys::Real>(t % 4) * phys::Real(1.6);
+                const auto z = static_cast<phys::Real>(t / 4) * phys::Real(1.6);
+                const auto y = phys::Real(0.5) + static_cast<phys::Real>(i) * phys::Real(1.01);
+                phys::Body b = (i + t) % 3 == 0 ? phys::make_body(phys::Sphere{}, 1, {x, y, z})
+                                                : phys::make_body(phys::Box{}, 1, {x, y, z});
+                b.velocity = {phys::Real(0.3) * static_cast<phys::Real>(t % 3), 0, 0};
+                world.add_body(b);
+            }
+        }
+        run(world, 2);
+        return std::vector<phys::Body>(world.bodies().begin(), world.bodies().end());
+    };
+
+    const std::vector<phys::Body> one = simulate(1);
+    const std::vector<phys::Body> many = simulate(8);
+    REQUIRE(one.size() == many.size());
+    for (std::size_t i = 0; i < one.size(); ++i) {
+        CHECK(one[i].position == many[i].position);
+        CHECK(one[i].velocity == many[i].velocity);
+        CHECK(one[i].orientation == many[i].orientation);
+    }
 }

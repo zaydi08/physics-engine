@@ -1,5 +1,6 @@
 add_executable(phys_tests
     test_aabb.cpp
+    test_broad_phase.cpp
     test_collision.cpp
     test_dynamics.cpp
     test_inertia.cpp

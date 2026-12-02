@@ -1,13 +1,18 @@
 #pragma once
 
+#include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
+#include "phys/aabb.hpp"
 #include "phys/body.hpp"
+#include "phys/broad_phase.hpp"
 #include "phys/config.hpp"
 #include "phys/contact.hpp"
 #include "phys/math/vec3.hpp"
 #include "phys/solver.hpp"
+#include "phys/thread_pool.hpp"
 
 namespace phys {
 
@@ -16,6 +21,9 @@ public:
     struct Settings {
         Vec3 gravity{Real(0), Real(-9.81), Real(0)};
         SolverSettings solver{};
+        /// Threads used by step(), counting the caller. 0 = one per CPU core, 1 = no
+        /// threading. The simulation result is the same for every value (see solver.cpp).
+        unsigned threads{0};
     };
 
     World() = default;
@@ -25,6 +33,9 @@ public:
     void clear() noexcept {
         bodies_.clear();
         contacts_.clear();
+        // Body ids get reused after a clear, so last step's warm-start impulses would be
+        // matched to the wrong bodies.
+        solver_workspace_.cache.clear();
     }
 
     /// Advances the simulation by `dt` seconds. Call with a fixed timestep.
@@ -38,8 +49,8 @@ public:
     void step(Real dt);
 
     /// Finds every touching pair of bodies and stores their contacts (see contacts()).
-    /// Checks all pairs, O(n^2), with the cheap AABB test first. That's fine for hundreds of
-    /// bodies; Milestone 5 replaces it with a broad phase. step() calls this itself.
+    /// Broad phase (sort and sweep, see broad_phase.hpp) finds the pairs whose bounding
+    /// boxes overlap; only those get the exact narrow-phase test. step() calls this itself.
     void detect_contacts();
 
     /// The contacts found during the most recent step().
@@ -55,6 +66,18 @@ private:
     Settings settings_{};
     std::vector<Body> bodies_;
     std::vector<Manifold> contacts_;
+
+    // Scratch buffers reused every step (they keep their capacity, so no per-step mallocs).
+    std::vector<AABB> aabbs_;
+    std::vector<BodyPair> pairs_;
+    SweepAndPrune broad_phase_;
+    SolverWorkspace solver_workspace_;
+    std::vector<std::optional<Manifold>> narrow_results_;  // one slot per broad-phase pair
+
+    /// Created on the first step (and again if settings().threads changes). Held by
+    /// unique_ptr because ThreadPool can't be moved, and World should still be movable.
+    std::unique_ptr<ThreadPool> pool_;
+    ThreadPool* pool();  // returns nullptr when running single-threaded
 };
 
 }  // namespace phys
