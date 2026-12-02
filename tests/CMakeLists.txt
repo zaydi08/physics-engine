@@ -1,4 +1,5 @@
 add_executable(phys_tests
+    test_mat3.cpp
     test_quat.cpp
     test_vec3.cpp
     test_world.cpp)
