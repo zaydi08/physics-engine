@@ -14,6 +14,7 @@
 // now, and roughly double it afterwards.
 static void BM_WorldStep_RestingGrid(benchmark::State& state) {
     phys::World world;
+    world.settings().threads = static_cast<unsigned>(state.range(1));  // 0 = all cores
     world.add_body(
         phys::make_body(phys::Box{{1000, phys::Real(0.5), 1000}}, 0, {0, phys::Real(-0.5), 0}));
 
@@ -35,7 +36,8 @@ static void BM_WorldStep_RestingGrid(benchmark::State& state) {
     }
     state.SetItemsProcessed(state.iterations() * state.range(0));
 }
+// Args: {bodies, threads}. threads 1 = single-threaded, 0 = one per core.
 BENCHMARK(BM_WorldStep_RestingGrid)
-    ->RangeMultiplier(2)
-    ->Range(64, 2048)
+    ->ArgNames({"bodies", "threads"})
+    ->ArgsProduct({{64, 256, 1024, 2048, 8192}, {1, 0}})
     ->Unit(benchmark::kMicrosecond);
