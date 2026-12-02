@@ -18,7 +18,7 @@ namespace phys {
 //  world axes that completely contains a shape. Comparing two AABBs costs six comparisons.
 //  So the engine asks the cheap question first: "do the bounding boxes overlap?" If not, the
 //  shapes cannot possibly touch, and we skip the expensive test. This cheap-test-first idea
-//  is called the BROAD PHASE (Milestone 5 builds a whole acceleration structure around it).
+//  is called the BROAD PHASE (see broad_phase.hpp).
 // ============================================================================
 
 /// An axis-aligned box described by its two opposite corners: `min` has the smallest x, y, z
@@ -58,11 +58,7 @@ struct AABB {
     return AABB{body.position - extent, body.position + extent};
 }
 
-// ============================================================================
-//  YOUR TURN #1 and #2. Tests: tests/test_aabb.cpp (hidden by "[.todo]").
-// ============================================================================
-
-/// TODO(you) #1: Do the two boxes overlap (or touch)?
+/// Do the two boxes overlap (or touch)?
 ///
 /// Two boxes overlap exactly when their "shadows" overlap on ALL THREE axes. If there is a
 /// gap on even ONE axis, they are apart. On one axis the shadows [a.min, a.max] and
@@ -75,10 +71,10 @@ struct AABB {
            b.min.y <= a.max.y && b.min.z <= a.max.z;
 }
 
-/// TODO(you) #2: The smallest AABB that contains both `a` and `b`.
+/// The smallest AABB that contains both `a` and `b`.
 /// For `min`, take the smaller of each component of a.min and b.min (std::min on x, y, z).
 /// For `max`, take the larger of each component (std::max). This is how the broad phase in
-/// Milestone 5 will grow groups of bodies into bigger and bigger boxes.
+/// a bounding-volume tree would grow groups of bodies into bigger and bigger boxes.
 [[nodiscard]] inline AABB merged(const AABB& a, const AABB& b) noexcept {
     return {{std::min(a.min.x, b.min.x), std::min(a.min.y, b.min.y), std::min(a.min.z, b.min.z)},
             {std::max(a.max.x, b.max.x), std::max(a.max.y, b.max.y), std::max(a.max.z, b.max.z)}};

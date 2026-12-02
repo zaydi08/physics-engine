@@ -37,10 +37,9 @@ TEST_CASE("Bodies without spin or torque keep their orientation", "[dynamics]") 
 }
 
 // ---------------------------------------------------------------------------
-//  YOUR TESTS (#4): hidden by [.todo]. These also need #1-#3 to be done first.
 // ---------------------------------------------------------------------------
 
-TEST_CASE("#4a steady spin about a principal axis", "[dynamics]") {
+TEST_CASE("steady spin about a principal axis", "[dynamics]") {
     // Spinning about one of the box's own axes with no torque must stay perfectly steady,
     // and the orientation must turn at exactly that rate.
     phys::Body b = phys::make_body(phys::Box{{Real(0.5), 1, 2}}, 3);
@@ -58,7 +57,7 @@ TEST_CASE("#4a steady spin about a principal axis", "[dynamics]") {
     CHECK_THAT(phys::length(b.orientation), WithinAbs(1.0, 1e-4));
 }
 
-TEST_CASE("#4b torque speeds up the spin", "[dynamics]") {
+TEST_CASE("torque speeds up the spin", "[dynamics]") {
     // Solid sphere, mass 1, radius 1: I = 0.4. A constant torque of 0.8 about Z gives an
     // angular acceleration of 0.8 / 0.4 = 2 rad/s^2, so omega = 2 after one second.
     phys::Body b = phys::make_body(phys::Sphere{1}, 1);
@@ -70,7 +69,7 @@ TEST_CASE("#4b torque speeds up the spin", "[dynamics]") {
     CHECK_THAT(b.angular_velocity.x, WithinAbs(0.0, 1e-4));
 }
 
-TEST_CASE("#4c a tumbling box conserves angular momentum and energy", "[dynamics]") {
+TEST_CASE("a tumbling box conserves angular momentum and energy", "[dynamics]") {
     // Spin mostly about the INTERMEDIATE axis: the unstable one. The box wobbles and flips,
     // omega changes direction constantly, but with no torque two quantities must stay
     // (nearly) constant: angular momentum L = I*omega, and kinetic energy 0.5*omega.L.

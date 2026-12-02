@@ -6,7 +6,6 @@
 namespace phys {
 
 // ============================================================================
-//  YOUR TURN #3: sphere vs box. Tests: tests/test_collision.cpp (hidden by "[.todo]").
 //
 //  THE IDEA: the point of the box CLOSEST to the sphere's center decides everything. If that
 //  closest point is within one radius of the center, the sphere touches the box. Finding the

@@ -64,19 +64,17 @@ template <std::floating_point T>
 }
 
 // ============================================================================
-//  YOUR TURN: implement these. Each has hidden tests in tests/test_quat.cpp:
-//  delete the "[.todo]" tag from a test to switch it on, then make it pass.
 //  Remove [[maybe_unused]] from a parameter once you use it.
 // ============================================================================
 
-/// TODO(you) #1: Conjugate: (w, -x, -y, -z). For a unit quaternion this is the INVERSE
+/// Conjugate: (w, -x, -y, -z). For a unit quaternion this is the INVERSE
 /// rotation, so q * conjugate(q) == identity. Should be constexpr.
 template <std::floating_point T>
 [[nodiscard]] constexpr QuatT<T> conjugate(const QuatT<T>& q) noexcept {
     return {q.w, -q.x, -q.y, -q.z};
 }
 
-/// TODO(you) #2: Length (norm): sqrt(w^2 + x^2 + y^2 + z^2).
+/// Length (norm): sqrt(w^2 + x^2 + y^2 + z^2).
 template <std::floating_point T>
 [[nodiscard]] T length(const QuatT<T>& q) noexcept {
     return std::sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z);
@@ -89,7 +87,7 @@ template <std::floating_point T>
                          : QuatT<T>::identity();
 }
 
-/// TODO(you) #4: Rotate vector v by unit quaternion q.
+/// Rotate vector v by unit quaternion q.
 /// Textbook version: treat v as the "pure" quaternion p = (0, v.x, v.y, v.z),
 /// compute q * p * conjugate(q), and the result's (x, y, z) is the rotated vector.
 /// Stretch: the faster form is  v + 2w(u x v) + 2 u x (u x v)  where u = (q.x, q.y, q.z).
@@ -102,7 +100,7 @@ template <std::floating_point T>
     return {rotated.x, rotated.y, rotated.z};
 }
 
-/// TODO(you) #5: Advance orientation q by angular velocity `omega` (radians/second, world
+/// Advance orientation q by angular velocity `omega` (radians/second, world
 /// space) over `dt` seconds. This is how bodies will spin in Milestone 2.
 ///     q_next = normalized( q + (dt / 2) * (0, omega) * q )
 /// where (0, omega) is the pure quaternion (0, omega.x, omega.y, omega.z).

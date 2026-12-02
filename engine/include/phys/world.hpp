@@ -78,7 +78,7 @@ public:
 
     /// The closest body hit by the ray `origin + t * direction` (unit direction) within
     /// max_distance, or std::nullopt. Tests every body: fine for interactive use (a few
-    /// rays per frame); the Milestone 5 broad phase can speed it up later.
+    /// rays per frame).
     [[nodiscard]] std::optional<RayHit> raycast(const Vec3& origin, const Vec3& direction,
                                                 Real max_distance) const;
 
