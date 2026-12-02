@@ -92,4 +92,30 @@ private:
     bool stop_{false};
 };
 
+/// Runs fn(begin, end) over [0, count): on `pool` in chunks of `grain` if the pool exists
+/// AND there are at least `min_parallel` items, otherwise directly on the calling thread.
+///
+/// WHY the minimum: handing a job to the workers costs ~10-50 us (waking sleeping threads
+/// through the OS, then waiting for the slowest one), measured on an M5 Pro with 2-15
+/// threads. A loop that does 10 ns of work per body needs tens of thousands of bodies
+/// before splitting it pays for that. Threading small loops made steps SLOWER.
+template <class Fn>
+void parallel_for_if(ThreadPool* pool, std::size_t count, std::size_t min_parallel,
+                     std::size_t grain, Fn&& fn) {
+    if (pool != nullptr && count >= min_parallel) {
+        pool->parallel_for(count, grain, fn);
+    } else if (count > 0) {
+        fn(std::size_t{0}, count);
+    }
+}
+
+/// Minimum items before each kind of loop goes parallel (see parallel_for_if). The defaults
+/// come from measurements; tests lower them to 0 to force the threaded code paths on small
+/// scenes.
+struct ParallelThresholds {
+    std::size_t bodies{16384};   ///< per-body loops (~10 ns of work per body)
+    std::size_t pairs{1024};     ///< narrow phase (~0.3 us per collision test)
+    std::size_t contacts{2048};  ///< solver, counted in contact points
+};
+
 }  // namespace phys
